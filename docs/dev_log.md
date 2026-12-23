@@ -1,0 +1,107 @@
+﻿# 开发日志
+
+## 2026-12-23（第 1 天）
+
+- **项目**：基于深度学习的 RoboMaster 装甲板识别系统
+- **代码仓库**：https://github.com/dylanpan0420/rm-armor-detector
+- **开发分支**：`develop`（本地路径 `D:\kaohe`）
+- **当日进度**：阶段 0「环境搭建与依赖安装」完成，阶段 1「预训练 YOLO 基础推理」待开始
+
+---
+
+## 一、今日完成内容
+
+### 1. 确定总体技术方案
+
+- **技术路线**：Python + PyTorch + Ultralytics YOLOv8n（YOLO Nano 轻量版，加载官方 COCO 预训练权重做迁移学习微调）+ OpenCV USB 摄像头实时推理。
+- **类别设计**：`0 = red_armor`、`1 = blue_armor`，由模型输出直接完成红/蓝颜色分类；HSV 仅作为可选复核手段。
+- **颜色切换**：不在推理阶段二次训练，通过按选定类别过滤检测结果实现，支持 `R` / `B` / `Tab` 现场切换。
+- **目标位置解析**：由检测框计算中心 `(cx, cy)` 及相对画面中心的归一化偏移，画面标注中心十字与像素坐标，预留后续电控接口（本项目不含电控与机械结构）。
+- **操作系统**：确认 Windows 即可完成全部任务，无需 Ubuntu。
+
+### 2. 建立项目目录与基础配置
+
+在 `D:\kaohe` 建立 8 个一级目录：`configs/`、`datasets/armor/{raw,images,labels}/{train,val,test}`、`src/`、`scripts/`、`weights/`、`runs/detect/`、`results/{compare,scenarios}/`、`docs/`。
+
+关键配置文件：
+
+- `configs/data.yaml`：`path: D:/kaohe/datasets/armor`，`nc: 2`，`names: [red_armor, blue_armor]`
+- `requirements.txt`：torch、torchvision、ultralytics、opencv-python、numpy、matplotlib、pandas、pillow、labelimg
+- `docs/progress.html`：右侧预览面板使用的 8 阶段进度页，阶段状态随开发进度更新
+
+> 路径说明：原目录名为中文「考核」，因 Windows 下 OpenCV 对非 ASCII 路径可能读图失败，已迁移至纯英文 `D:\kaohe`，并同步更新 `data.yaml` 中的 path。
+
+### 3. 搭建深度学习环境（阶段 0 核心）
+
+机器硬件：**NVIDIA GeForce RTX 5060 Laptop GPU（8 GB，驱动 591.86）**，系统 Python 3.13 / 3.14。
+
+虚拟环境位于 VS Code 当前项目环境 `D:\kaohe\.venv`（Python 3.14.7）。已安装并验证：
+
+| 组件 | 版本 / 状态 |
+|---|---|
+| PyTorch | `2.11.0+cu128` |
+| torchvision | `0.26.0+cu128` |
+| CUDA | `torch.cuda.is_available() == True`，RTX 5060 Laptop GPU |
+| ultralytics | `8.4.253` |
+| opencv-python | `5.1.0` |
+| labelImg | `1.8.6` |
+| 官方预训练权重 | `D:\kaohe\weights\yolov8n.pt`（6.3 MB，COCO 权重） |
+
+端到端验证：YOLO 加载 `yolov8n.pt` 并完成 GPU 推理，通过。
+
+### 4. 完整性检查与编码修复
+
+- 新增 `scripts/check_project.py`，一键检查 7 项：目录骨架、关键文件、`data.yaml` 路径与类别、依赖导入、CUDA 可用性、YOLO 权重加载与推理、解释器路径。**7 项全部 PASS**。
+- 运行指令：`& "D:\kaohe\.venv\Scripts\python.exe" -X utf8 "D:\kaohe\scripts\check_project.py"`
+- 修复 Windows 终端 GBK 与 UTF-8 不一致导致的中文乱码：脚本内置控制台代码页切换（65001），并为项目内所有含中文的文本文件统一补 UTF-8 BOM，VS Code 设置建议 `files.encoding = utf8`。
+- 新增 `scripts/download_torch.py`（16 线程分段下载 + 断点续传），用于解决大体积 wheel 官方源下载过慢问题。
+
+### 5. 建立 Git 版本管理与线上仓库
+
+- 初始化本地仓库并按考核规范设置：默认分支 `master` 保持未出生（不作开发分支），所有开发在 `develop` 分支进行。
+- 编写 `.gitignore`，排除 `.venv/`、`*.whl`、`*.parts/`、`weights/yolov8n.pt`、`runs/` 与数据集原始图片；源码、配置、文档与标签 `.txt` 纳入版本管理。
+- 关联公开 GitHub 仓库：`https://github.com/dylanpan0420/rm-armor-detector.git`，`develop` 分支已推送并建立跟踪。
+- 首个提交：`047ab46 init: 项目骨架、环境配置与完整性检查脚本`（20 个文件）。
+
+---
+
+## 二、遇到的问题与解决方案
+
+| 问题 | 原因 | 解决方式 |
+|---|---|---|
+| cu132 安装速度仅 8.9 kB/s、频繁超时 | CUDA 13.2 依赖托管在 `pypi.nvidia.com`，国内直连不稳定 | 改用 **cu128**，其 `nvidia-*-cu12` 依赖在 PyPI 主站，可走阿里云镜像 |
+| PyTorch 2.77 GB 主包单线程仅 98 kB/s | `download.pytorch.org` 海外单线程限速 | 编写 16 线程分段下载脚本，提速至平均 2.4 MB/s，18.8 分钟下完；SHA256 与官方一致（`d6c21797...bc411d`），确认合并无损 |
+| 清华镜像下载 wheel 返回 403 | 镜像对具体文件直链有限制 | 统一改用阿里云镜像 `-i https://mirrors.aliyun.com/pypi/simple` |
+| VS Code 中源码中文乱码 | 文件无 BOM 时被按 GBK 推断编码 | 含中文文本文件统一补 UTF-8 BOM，脚本内切换控制台 UTF-8 |
+| 推送报 `receiving end does not support this repository's hash algorithm` | GitHub 仓库创建时选用 SHA-256 对象格式，本地默认为 SHA-1 | 本地以 `git init --object-format=sha256 -b develop` 重建，保留原提交信息与提交时间后重新推送成功 |
+
+---
+
+## 三、常用命令备忘
+
+```powershell
+# 环境完整性检查
+& "D:\kaohe\.venv\Scripts\python.exe" -X utf8 "D:\kaohe\scripts\check_project.py"
+
+# 单独验证 GPU
+& "D:\kaohe\.venv\Scripts\python.exe" -c "import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+
+# 大包 SHA256 校验
+Get-FileHash "D:\kaohe\weights\torch-2.11.0+cu128-cp314-cp314-win_amd64.whl" -Algorithm SHA256
+
+# 日常 Git 提交（均在 develop）
+git status
+git add -A
+git commit -m "feat: 具体改动说明"
+git push origin develop
+```
+
+---
+
+## 四、下一步计划
+
+1. **阶段 1**：编写 `src/demo_pretrained.py`，加载 `yolov8n.pt` 完成单图与 USB 摄像头基础目标检测，验证摄像头通路，输出检测框、类别、置信度与 FPS。
+2. **阶段 2~3**：自行采集红/蓝装甲板素材（覆盖远近、角度、光照、遮挡等场景），用 LabelImg 标注 YOLO 格式，按 7:2:1 划分并校验。
+3. **阶段 4~5**：基于官方 COCO 权重微调得到自训 `best.pt`，在同一测试集上完成微调前后定量与定性对比。
+4. **阶段 6~7**：USB 摄像头实时检测、现场切换红/蓝目标、显示中心坐标，完成多场景测试报告。
+5. **验收前**：由 `develop` 合并生成 `main` 分支并设置保护规则，提交仓库链接 `https://github.com/dylanpan0420/rm-armor-detector`。
