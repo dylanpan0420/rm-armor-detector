@@ -1,9 +1,9 @@
-﻿# 开发日志
+# 开发日志
 
 ## 2026-12-23（第 1 天）
 
 - **项目**：基于深度学习的 RoboMaster 装甲板识别系统
-- **代码仓库**：https://github.com/dylanpan0420/rm-armor-detector
+- **代码仓库**：<https://github.com/dylanpan0420/rm-armor-detector>
 - **开发分支**：`develop`（本地路径 `D:\kaohe`）
 - **当日进度**：阶段 0「环境搭建与依赖安装」完成，阶段 1「预训练 YOLO 基础推理」待开始
 
@@ -37,15 +37,15 @@
 
 虚拟环境位于 VS Code 当前项目环境 `D:\kaohe\.venv`（Python 3.14.7）。已安装并验证：
 
-| 组件 | 版本 / 状态 |
-|---|---|
-| PyTorch | `2.11.0+cu128` |
-| torchvision | `0.26.0+cu128` |
-| CUDA | `torch.cuda.is_available() == True`，RTX 5060 Laptop GPU |
-| ultralytics | `8.4.253` |
-| opencv-python | `5.1.0` |
-| labelImg | `1.8.6` |
-| 官方预训练权重 | `D:\kaohe\weights\yolov8n.pt`（6.3 MB，COCO 权重） |
+| 组件            | 版本 / 状态                                                 |
+| ------------- | ------------------------------------------------------- |
+| PyTorch       | `2.11.0+cu128`                                          |
+| torchvision   | `0.26.0+cu128`                                          |
+| CUDA          | `torch.cuda.is_available() == True`，RTX 5060 Laptop GPU |
+| ultralytics   | `8.4.253`                                               |
+| opencv-python | `5.1.0`                                                 |
+| labelImg      | `1.8.6`                                                 |
+| 官方预训练权重       | `D:\kaohe\weights\yolov8n.pt`（6.3 MB，COCO 权重）           |
 
 端到端验证：YOLO 加载 `yolov8n.pt` 并完成 GPU 推理，通过。
 
@@ -67,13 +67,12 @@
 
 ## 二、遇到的问题与解决方案
 
-| 问题 | 原因 | 解决方式 |
-|---|---|---|
-| cu132 安装速度仅 8.9 kB/s、频繁超时 | CUDA 13.2 依赖托管在 `pypi.nvidia.com`，国内直连不稳定 | 改用 **cu128**，其 `nvidia-*-cu12` 依赖在 PyPI 主站，可走阿里云镜像 |
-| PyTorch 2.77 GB 主包单线程仅 98 kB/s | `download.pytorch.org` 海外单线程限速 | 编写 16 线程分段下载脚本，提速至平均 2.4 MB/s，18.8 分钟下完；SHA256 与官方一致（`d6c21797...bc411d`），确认合并无损 |
-| 清华镜像下载 wheel 返回 403 | 镜像对具体文件直链有限制 | 统一改用阿里云镜像 `-i https://mirrors.aliyun.com/pypi/simple` |
-| VS Code 中源码中文乱码 | 文件无 BOM 时被按 GBK 推断编码 | 含中文文本文件统一补 UTF-8 BOM，脚本内切换控制台 UTF-8 |
-| 推送报 `receiving end does not support this repository's hash algorithm` | GitHub 仓库创建时选用 SHA-256 对象格式，本地默认为 SHA-1 | 本地以 `git init --object-format=sha256 -b develop` 重建，保留原提交信息与提交时间后重新推送成功 |
+| 问题                                                                    | 原因                                        | 解决方式                                                                             |
+| --------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------- |
+| cu132 安装速度仅 8.9 kB/s、频繁超时                                             | CUDA 13.2 依赖托管在 `pypi.nvidia.com`，国内直连不稳定 | 改用 **cu128**，其 `nvidia-*-cu12` 依赖在 PyPI 主站，可走阿里云镜像                               |
+| PyTorch 2.77 GB 主包单线程仅 98 kB/s                                        | `download.pytorch.org` 海外单线程限速            | 编写 16 线程分段下载脚本，提速至平均 2.4 MB/s，18.8 分钟下完；SHA256 与官方一致（`d6c21797...bc411d`），确认合并无损 |
+| 清华镜像下载 wheel 返回 403                                                   | 镜像对具体文件直链有限制                              | 统一改用阿里云镜像 `-i https://mirrors.aliyun.com/pypi/simple`                            |
+| 推送报 `receiving end does not support this repository's hash algorithm` | GitHub 仓库创建时选用 SHA-256 对象格式，本地默认为 SHA-1   | 本地以 `git init --object-format=sha256 -b develop` 重建，保留原提交信息与提交时间后重新推送成功          |
 
 ---
 
