@@ -1,0 +1,182 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RoboMaster 装甲板识别 · 项目阶段进度</title>
+<style>
+  :root {
+    --bg: #f6f8fb;
+    --card: #ffffff;
+    --border: #e3e8f0;
+    --text: #1c2434;
+    --muted: #64748b;
+    --blue: #2563eb;
+    --blue-bg: #eff6ff;
+    --green: #15803d;
+    --green-bg: #ecfdf3;
+    --amber: #b45309;
+    --amber-bg: #fffbeb;
+    --gray-bg: #f1f5f9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    line-height: 1.6; font-size: 14px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; font-weight: 600; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: 13px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .stat .label { color: var(--muted); font-size: 12px; }
+  .stat .value { font-size: 17px; font-weight: 600; margin-top: 4px; }
+  .section-title { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
+  .stage { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    margin-bottom: 10px; overflow: hidden; }
+  .stage-head { display: flex; align-items: center; gap: 12px; padding: 13px 16px; cursor: pointer; }
+  .stage-head:hover { background: #fafcff; }
+  .num { width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center;
+    justify-content: center; font-size: 13px; font-weight: 600; flex-shrink: 0; }
+  .title { font-weight: 600; flex: 1; }
+  .tag { font-size: 12px; padding: 3px 9px; border-radius: 999px; font-weight: 500; flex-shrink: 0; }
+  .done .num, .done .tag { background: var(--green-bg); color: var(--green); }
+  .active .num, .active .tag { background: var(--blue-bg); color: var(--blue); }
+  .todo .num, .todo .tag { background: var(--gray-bg); color: var(--muted); }
+  .arrow { color: var(--muted); font-size: 12px; transition: transform .2s; }
+  details[open] .arrow { transform: rotate(90deg); }
+  .body { border-top: 1px solid var(--border); padding: 12px 16px 16px 56px; }
+  .body p { margin: 4px 0; }
+  .body ul { margin: 6px 0; padding-left: 18px; }
+  .body li { margin: 3px 0; }
+  .meta { font-size: 12px; color: var(--muted); }
+  code { background: var(--gray-bg); padding: 1px 5px; border-radius: 4px; font-size: 12px;
+    font-family: "Cascadia Code", Consolas, monospace; }
+  .note { margin-top: 22px; background: var(--amber-bg); border: 1px solid #fde68a;
+    border-radius: 10px; padding: 12px 16px; font-size: 13px; color: var(--amber); }
+  .foot { margin-top: 18px; color: var(--muted); font-size: 12px; text-align: center; }
+  @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, 1fr); } .body { padding-left: 16px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>RoboMaster 装甲板识别系统</h1>
+  <p class="sub">项目阶段进度 · 目录 <code>D:\kaohe</code> · 更新于 2026-12-23 22:41</p>
+
+  <div class="stats">
+    <div class="stat"><div class="label">阶段进度</div><div class="value">1 / 8 已完成</div></div>
+    <div class="stat"><div class="label">计算设备</div><div class="value">RTX 5060 Laptop</div></div>
+    <div class="stat"><div class="label">PyTorch</div><div class="value">2.11.0+cu128</div></div>
+    <div class="stat"><div class="label">官方权重</div><div class="value">yolov8n.pt 就绪</div></div>
+  </div>
+
+  <h2 class="section-title">阶段流程（点击展开详情）</h2>
+
+  <details class="stage done" open>
+    <summary class="stage-head"><span class="num">0</span><span class="title">环境搭建与依赖安装</span><span class="tag">已完成</span><span class="arrow">&#9654;</span></summary>
+    <div class="body">
+      <p>VS Code 虚拟环境 <code>D:\kaohe\.venv</code>（Python 3.14.7）已装齐全部依赖并验证 GPU 可用。</p>
+      <ul>
+        <li>torch 2.11.0+cu128 / torchvision 0.26.0+cu128，<code>torch.cuda.is_available() == True</code></li>
+        <li>ultralytics 8.4.253、opencv-python 5.1.0、labelImg 1.8.6、numpy、matplotlib、pandas</li>
+        <li>官方 COCO 预训练权重 <code>D:\kaohe\weights\yolov8n.pt</code>（6.3 MB）</li>
+        <li>16 线程分段下载脚本 <code>scripts\download_torch.py</code> 解决官方源限速</li>
+      </ul>
+      <p class="meta">验收：YOLO 加载权重并完成一次 GPU 推理，全部通过。</p>
+    </div>
+  </details>
+
+  <details class="stage active" open>
+    <summary class="stage-head"><span class="num">1</span><span class="title">预训练 YOLO 基础推理</span><span class="tag">下一步</span><span class="arrow">&#9654;</span></summary>
+    <div class="body">
+      <p>加载 <code>yolov8n.pt</code> 对单图与 USB 摄像头做基础目标检测，确认图像通路与可视化。</p>
+      <ul>
+        <li>编写 <code>src\demo_pretrained.py</code>：单图推理 + 摄像头实时推理</li>
+        <li>显示检测框、COCO 类别、置信度与 FPS</li>
+      </ul>
+      <p class="meta">产出：<code>src\demo_pretrained.py</code>；验收：能检出人物、杯子等常见目标。</p>
+    </div>
+  </details>
+
+  <details class="stage todo">
+    <summary class="stage-head"><span class="num">2</span><span class="title">装甲板数据集采集</span><span class="tag">待开始</span><span class="arrow">&#9654;</span></summary>
+    <div class="body">
+      <p>用 USB 摄像头与自制红/蓝 LED 装甲板采集原始图片，存入 <code>datasets\armor\raw</code>。</p>
+      <ul>
+        <li>红、蓝各 ≥500 张，覆盖 0.5~5m 距离、正侧斜角、强光/暗光、复杂背景、遮挡、运动模糊</li>
+        <li>按场景分文件夹留存，便于统计与复盘</li>
+      </ul>
+      <p class="meta">验收：原始图片数量与场景覆盖统计表。</p>
+    </div>
+  </details>
+
+  <details class="stage todo">
+    <summary class="stage-head"><span class="num">3</span><span class="title">标注与 YOLO 格式数据集制作</span><span class="tag">待开始</span><span class="arrow">&#9654;</span></summary>
+    <div class="body">
+      <p>用 LabelImg 标注并生成 YOLO 标签，按 7:2:1 划分 train / val / test。</p>
+      <ul>
+        <li>类别：<code>0 = red_armor</code>，<code>1 = blue_armor</code></li>
+        <li>框紧贴两根灯条整体外沿；严重过曝或遮挡过半不标</li>
+        <li>配置 <code>configs\data.yaml</code>（path 已设为 <code>D:/kaohe/datasets/armor</code>）</li>
+        <li>编写 <code>scripts\split_dataset.py</code> 与 <code>check_labels.py</code> 校验</li>
+      </ul>
+      <p class="meta">验收：图片与标签一一对应、格式校验通过、标注抽查图。</p>
+    </div>
+  </details>
+
+  <details class="stage todo">
+    <summary class="stage-head"><span class="num">4</span><span class="title">迁移学习微调（训练自己的权重）</span><span class="tag">待开始</span><span class="arrow">&#9654;</span></summary>
+    <div class="body">
+      <p>基于官方 COCO 权重 <code>yolov8n.pt</code> 微调，不使用他人装甲板权重。</p>
+      <ul>
+        <li><code>YOLO('weights/yolov8n.pt').train(data='configs/data.yaml', epochs=100, imgsz=640, batch=16)</code></li>
+        <li>观察 loss、mAP50、PR 曲线，按需调参（小目标可试 imgsz=960）</li>
+        <li>训练产物 <code>best.pt</code> 复制到 <code>weights\best.pt</code></li>
+      </ul>
+      <p class="meta">验收：自训权重 mAP50 达标，训练曲线与混淆矩阵留存。</p>
+    </div>
+  </details>
+
+  <details class="stage todo">
+    <summary class="stage-head"><span class="num">5</span><span class="title">微调前后效果对比</span><span class="tag">待开始</span><span class="arrow">&#9654;</span></summary>
+    <div class="body">
+      <p>同一测试集上分别评估微调前 <code>yolov8n.pt</code> 与微调后 <code>best.pt</code>。</p>
+      <ul>
+        <li>指标对比：mAP50、mAP50-95、Precision、Recall、FPS</li>
+        <li>典型图片并排检测效果对比图（存 <code>results\compare</code>）</li>
+      </ul>
+      <p class="meta">产出：<code>src\eval_compare.py</code>、对比表与对比图。</p>
+    </div>
+  </details>
+
+  <details class="stage todo">
+    <summary class="stage-head"><span class="num">6</span><span class="title">USB 摄像头实时识别系统</span><span class="tag">待开始</span><span class="arrow">&#9654;</span></summary>
+    <div class="body">
+      <p>调用摄像头逐帧检测，支持现场切换识别红/蓝目标并解析中心坐标。</p>
+      <ul>
+        <li>显示检测框、类别标签、置信度、中心十字与 <code>(cx, cy)</code>、FPS</li>
+        <li>按键 <code>R</code> / <code>B</code> / <code>Tab</code> 切换目标颜色（推理后处理过滤），<code>Q</code> 退出</li>
+        <li>中文路径兼容：OpenCV 读图用 <code>np.fromfile + cv2.imdecode</code></li>
+      </ul>
+      <p class="meta">产出：<code>src\detect_realtime.py</code>；验收：实时流畅、切换生效。</p>
+    </div>
+  </details>
+
+  <details class="stage todo">
+    <summary class="stage-head"><span class="num">7</span><span class="title">多场景测试与测试报告</span><span class="tag">待开始</span><span class="arrow">&#9654;</span></summary>
+    <div class="body">
+      <p>分场景测试近/远距离、强光/暗光、复杂背景、颜色混排、运动模糊。</p>
+      <ul>
+        <li>逐场景记录检出率、误检、坐标偏差、FPS，截图存 <code>results\scenarios</code></li>
+        <li>总结失败案例与改进方向，形成 <code>docs\test_report.md</code></li>
+      </ul>
+      <p class="meta">验收：含数据表、对比截图与结论的完整测试报告。</p>
+    </div>
+  </details>
+
+  <div class="note">
+    环境提示：安装依赖统一用阿里云镜像 <code>-i https://mirrors.aliyun.com/pypi/simple</code>；清华镜像具体文件会返回 403。VS Code 解释器请选择 <code>D:\kaohe\.venv\Scripts\python.exe</code>。
+  </div>
+  <p class="foot">本页随项目推进同步更新 · <code>D:\kaohe\docs\progress.html</code></p>
+</div>
+</body>
+</html>

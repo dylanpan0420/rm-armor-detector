@@ -1,0 +1,9 @@
+path: D:/kaohe/datasets/armor
+train: images/train
+val: images/val
+test: images/test
+
+nc: 2
+names:
+  0: red_armor
+  1: blue_armor

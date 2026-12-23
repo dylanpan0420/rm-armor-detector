@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 大体积下载缓存与 wheel（不入库）
+*.whl
+*.parts/
+
+# 官方 COCO 预训练权重（可从官方重新下载）
+weights/yolov8n.pt
+
+# 训练日志与中间产物（关键曲线/指标整理到 docs 与 results）
+runs/
+*.log
+
+# 数据集原始图片（体积大，另行存放或用 Git LFS；标签 .txt 纳入版本管理）
+datasets/armor/raw/*
+!datasets/armor/raw/.gitkeep
+datasets/armor/images/*/*
+!datasets/armor/images/*/.gitkeep
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
