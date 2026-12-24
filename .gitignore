@@ -28,6 +28,9 @@ datasets/armor/reference/*
 results/**/*.jpg
 results/**/*.png
 
+# 预览工具生成的辅助文件
+*.miora
+
 # 编辑器与系统文件
 .vscode/
 .idea/
