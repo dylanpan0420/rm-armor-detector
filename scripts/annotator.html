@@ -1,0 +1,239 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>装甲板 YOLO 标注核对</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --line: #e2e6ec; --text: #1f2937; --muted: #6b7280;
+    --red: #e5484d; --blue: #2563eb; --accent: #111827;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 12px 18px; position: sticky; top: 0; z-index: 10; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  h1 { font-size: 16px; margin: 0 14px 0 0; font-weight: 700; }
+  select, button, input { font: inherit; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); padding: 5px 10px; cursor: pointer; }
+  button:hover, select:hover { border-color: #b8c0cc; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.cls-red.active { background: var(--red); color: #fff; border-color: var(--red); }
+  button.cls-blue.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .spacer { flex: 1; }
+  .pill { background: #eef1f5; border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--muted); }
+  main { max-width: 1200px; margin: 16px auto; padding: 0 16px; }
+  .stage { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; text-align: center; }
+  #canvasWrap { display: inline-block; position: relative; line-height: 0; max-width: 100%; }
+  canvas { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; cursor: crosshair; touch-action: none; }
+  .foot { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-top: 12px; color: var(--muted); font-size: 12px; }
+  kbd { background: #eef1f5; border: 1px solid #d6dbe3; border-radius: 4px; padding: 1px 5px; font-family: monospace; font-size: 11px; }
+  #status { color: #0a7f4f; font-weight: 600; font-size: 12px; min-width: 90px; text-align: right; }
+  #status.err { color: var(--red); }
+  .empty-hint { color: var(--muted); padding: 40px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <h1>装甲板 YOLO 标注核对</h1>
+    <label>划分 <select id="split">
+      <option value="train">train</option><option value="val">val</option><option value="test">test</option>
+    </select></label>
+    <label>筛选 <select id="filter">
+      <option value="all">全部图片</option><option value="empty">仅待补标(空标签)</option><option value="nonempty">仅有标注</option>
+    </select></label>
+    <label>跳转 <select id="fileSel" style="max-width:230px"></select></label>
+    <span class="pill" id="progress">0 / 0</span>
+    <span class="spacer"></span>
+    <button class="cls-red active" id="btnRed" title="快捷键 1">1 红 red_armor</button>
+    <button class="cls-blue" id="btnBlue" title="快捷键 2">2 蓝 blue_armor</button>
+    <button id="btnPrev" title="快捷键 A">◀ 上一张</button>
+    <button id="btnNext" title="快捷键 D">下一张 ▶</button>
+    <button class="primary" id="btnSave" title="快捷键 Ctrl+S">保存</button>
+    <span id="status">就绪</span>
+  </div>
+</header>
+<main>
+  <div class="stage">
+    <div id="canvasWrap"><canvas id="cv"></canvas></div>
+    <div class="foot">
+      <span>当前：<b id="curName">-</b> · 框数：<b id="boxCount">0</b></span>
+      <span>拖拽空白处画新框 · 点击框选中 · <kbd>1</kbd>/<kbd>2</kbd> 改类别 · <kbd>Delete</kbd> 删除选中框</span>
+      <span><kbd>A</kbd>/<kbd>D</kbd> 切图 · <kbd>Ctrl+S</kbd> 保存（切图自动保存）</span>
+    </div>
+  </div>
+</main>
+<script>
+const COLORS = {0: '#e5484d', 1: '#2563eb'};
+const NAMES  = {0: 'red_armor', 1: 'blue_armor'};
+let files = [], idx = 0, boxes = [], curClass = 0, selected = -1;
+let img = new Image(), naturalW = 0, naturalH = 0, scale = 1;
+let dragging = null, dirty = false;
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+
+function setStatus(msg, err=false) {
+  const s = $('status'); s.textContent = msg; s.className = err ? 'err' : '';
+}
+function parseLabel(text) {
+  return text.split(/\r?\n/).map(l => l.trim().split(/\s+/))
+    .filter(p => p.length === 5 && (p[0] === '0' || p[0] === '1'))
+    .map(p => ({c: +p[0], x: +p[1], y: +p[2], w: +p[3], h: +p[4]}));
+}
+function toLines() {
+  return boxes.map(b => [b.c, b.x.toFixed(6), b.y.toFixed(6), b.w.toFixed(6), b.h.toFixed(6)].join(' '));
+}
+function setClass(c) {
+  curClass = c;
+  $('btnRed').classList.toggle('active', c === 0);
+  $('btnBlue').classList.toggle('active', c === 1);
+  if (selected >= 0 && boxes[selected]) { boxes[selected].c = c; dirty = true; draw(); }
+}
+async function loadList() {
+  const split = $('split').value;
+  const r = await fetch('/api/list?split=' + split);
+  const d = await r.json();
+  files = d.files || [];
+  idx = 0;
+  await refreshFilter();
+}
+async function refreshFilter() {
+  const f = $('filter').value;
+  const split = $('split').value;
+  const texts = await Promise.all(files.map(async fn => {
+    const r = await fetch('/label/' + split + '/' + encodeURIComponent(fn));
+    return (await r.json()).text || '';
+  }));
+  const keep = files.map((fn, i) => ({fn, empty: parseLabel(texts[i]).length === 0}))
+    .filter(o => f === 'all' || (f === 'empty' ? o.empty : !o.empty));
+  files = keep.map(o => o.fn);
+  if (idx >= files.length) idx = Math.max(0, files.length - 1);
+  const sel = $('fileSel');
+  sel.innerHTML = files.map((fn, i) => `<option value="${i}">${fn}</option>`).join('');
+  sel.value = idx;
+  $('progress').textContent = `${files.length ? idx + 1 : 0} / ${files.length}`;
+  await loadCurrent();
+}
+async function loadCurrent() {
+  if (!files.length) {
+    $('curName').textContent = '（无匹配图片）';
+    $('boxCount').textContent = '0';
+    cv.width = 640; cv.height = 360;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#6b7280'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('当前筛选下没有图片', 320, 180);
+    return;
+  }
+  const split = $('split').value, fn = files[idx];
+  $('curName').textContent = fn;
+  $('fileSel').value = idx;
+  $('progress').textContent = `${idx + 1} / ${files.length}`;
+  const [lr] = await Promise.all([fetch('/label/' + split + '/' + encodeURIComponent(fn))]);
+  boxes = parseLabel((await lr.json()).text || '');
+  selected = -1; dirty = false;
+  img.onload = () => {
+    naturalW = img.naturalWidth; naturalH = img.naturalHeight;
+    const maxW = Math.min(1100, document.getElementById('canvasWrap').parentElement.clientWidth - 40);
+    scale = Math.min(1, maxW / naturalW);
+    cv.width = Math.round(naturalW * scale);
+    cv.height = Math.round(naturalH * scale);
+    draw();
+    setStatus('已载入');
+  };
+  img.src = '/image/' + split + '/' + encodeURIComponent(fn) + '?t=' + Date.now();
+}
+function draw() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  boxes.forEach((b, i) => {
+    const x = (b.x - b.w/2) * cv.width, y = (b.y - b.h/2) * cv.height;
+    const w = b.w * cv.width, h = b.h * cv.height;
+    ctx.strokeStyle = COLORS[b.c]; ctx.lineWidth = i === selected ? 4 : 2;
+    ctx.strokeRect(x, y, w, h);
+    ctx.fillStyle = COLORS[b.c];
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText(NAMES[b.c], x + 2, Math.max(14, y - 4));
+  });
+  if (dragging) {
+    const x = Math.min(dragging.x0, dragging.x1), y = Math.min(dragging.y0, dragging.y1);
+    ctx.strokeStyle = COLORS[curClass]; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+    ctx.strokeRect(x, y, Math.abs(dragging.x1 - dragging.x0), Math.abs(dragging.y1 - dragging.y0));
+    ctx.setLineDash([]);
+  }
+  $('boxCount').textContent = boxes.length;
+}
+function pos(e) {
+  const r = cv.getBoundingClientRect();
+  return {x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height};
+}
+function hitBox(p) {
+  for (let i = boxes.length - 1; i >= 0; i--) {
+    const b = boxes[i];
+    if (p.x >= (b.x-b.w/2)*cv.width && p.x <= (b.x+b.w/2)*cv.width &&
+        p.y >= (b.y-b.h/2)*cv.height && p.y <= (b.y+b.h/2)*cv.height) return i;
+  }
+  return -1;
+}
+cv.addEventListener('mousedown', e => {
+  const p = pos(e);
+  const hit = hitBox(p);
+  if (hit >= 0) { selected = hit; boxes[hit].c = curClass; dirty = true; draw(); return; }
+  selected = -1; dragging = {x0: p.x, y0: p.y, x1: p.x, y1: p.y}; draw();
+});
+cv.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  const p = pos(e); dragging.x1 = p.x; dragging.y1 = p.y; draw();
+});
+cv.addEventListener('mouseup', e => {
+  if (!dragging) return;
+  const d = dragging; dragging = null;
+  const x1 = Math.min(d.x0, d.x1), y1 = Math.min(d.y0, d.y1);
+  const w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0);
+  if (w > 6 && h > 6 && cv.width && cv.height) {
+    boxes.push({c: curClass, x: (x1 + w/2)/cv.width, y: (y1 + h/2)/cv.height,
+                w: w/cv.width, h: h/cv.height});
+    selected = boxes.length - 1; dirty = true;
+  }
+  draw();
+});
+async function save() {
+  if (!files.length) return true;
+  const split = $('split').value, fn = files[idx];
+  const r = await fetch('/label/' + split + '/' + encodeURIComponent(fn), {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({lines: toLines().map(l => l.split(' ').map(Number))})
+  });
+  const d = await r.json();
+  if (!r.ok) { setStatus('保存失败: ' + (d.error || ''), true); return false; }
+  dirty = false; setStatus('已保存 ' + d.count + ' 框');
+  return true;
+}
+async function go(step) {
+  if (!files.length) return;
+  if (dirty && !(await save())) return;
+  idx = Math.min(files.length - 1, Math.max(0, idx + step));
+  await loadCurrent();
+}
+$('split').onchange = async () => { if (dirty && !(await save())) return; await loadList(); };
+$('filter').onchange = async () => { if (dirty && !(await save())) return; await refreshFilter(); };
+$('fileSel').onchange = async e => { if (dirty && !(await save())) return; idx = +e.target.value; await loadCurrent(); };
+$('btnRed').onclick = () => setClass(0);
+$('btnBlue').onclick = () => setClass(1);
+$('btnPrev').onclick = () => go(-1);
+$('btnNext').onclick = () => go(1);
+$('btnSave').onclick = save;
+document.addEventListener('keydown', async e => {
+  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  if (e.key === '1') setClass(0);
+  else if (e.key === '2') setClass(1);
+  else if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+  else if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+  else if ((e.key === 's' || e.key === 'S') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && selected >= 0) {
+    boxes.splice(selected, 1); selected = -1; dirty = true; draw(); setStatus('已删除选中框，记得保存');
+  }
+});
+loadList();
+</script>
+</body>
+</html>

@@ -68,7 +68,17 @@ configs/data.yaml  →  weights/best.pt（从官方 yolov8n.pt 微调得到）
 | test | 139 | 119 | 92 | |
 | 合计 | 1385 | 1266 | 914 | 源标签死亡状态 220 框、116 张纯负样本已剔除 |
 
-**人工核对步骤**（LabelImg）：
+**人工核对步骤（推荐：本地 Web 标注器）**：
+
+本机 Qt5 图形栈与 PyQt5 不兼容（LabelImg 启动时 `QApplication` 触发 `0xC0000005` 崩溃），因此提供零 Qt 依赖的本地标注器，直接读写 YOLO `.txt`：
+
+```powershell
+& "D:\kaohe\.venv\Scripts\python.exe" -X utf8 "D:\kaohe\scripts\annotator_server.py"
+```
+
+浏览器打开 <http://127.0.0.1:8765>，选择划分（train / val / test）即可核对已有预标注框；「筛选 → 仅待补标(空标签)」可快速定位 2 张战队实物图。快捷键：`1`/`2` 选类或改选中框类别、`A`/`D` 切图、`Delete` 删除选中框、`Ctrl+S` 保存（切图自动保存）。
+
+**备选：LabelImg 桌面版**（若在其他兼容 Qt5 的机器上使用）：
 
 0. 在 VS Code 集成终端（PowerShell）一条命令启动，直接指定图片目录、类别列表和标签保存目录：
 
