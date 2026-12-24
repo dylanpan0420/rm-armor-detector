@@ -60,10 +60,10 @@
 <body>
 <div class="wrap">
   <h1>RoboMaster 装甲板识别系统</h1>
-  <p class="sub">项目阶段进度 · 目录 <code>D:\kaohe</code> · 更新于 2026-12-24 20:40</p>
+  <p class="sub">项目阶段进度 · 目录 <code>D:\kaohe</code> · 更新于 2026-12-24 22:15</p>
 
   <div class="stats">
-    <div class="stat"><div class="label">阶段进度</div><div class="value">2 / 8 已完成</div></div>
+    <div class="stat"><div class="label">阶段进度</div><div class="value">3 / 8 已完成</div></div>
     <div class="stat"><div class="label">计算设备</div><div class="value">RTX 5060 Laptop</div></div>
     <div class="stat"><div class="label">PyTorch</div><div class="value">2.11.0+cu128</div></div>
     <div class="stat"><div class="label">官方权重</div><div class="value">yolov8n.pt 就绪</div></div>
@@ -99,22 +99,28 @@
     </div>
   </details>
 
-  <details class="stage active" open>
-    <summary class="stage-head"><span class="num">2</span><span class="title">装甲板数据集采集</span><span class="tag">下一步</span><span class="arrow">&#9654;</span></summary>
+  <details class="stage done" open>
+    <summary class="stage-head"><span class="num">2</span><span class="title">装甲板数据集采集</span><span class="tag">已完成</span><span class="arrow">&#9654;</span></summary>
     <div class="body">
-      <p>用 USB 摄像头与自制红/蓝 LED 装甲板采集原始图片，存入 <code>datasets\armor\raw</code>。</p>
+      <p>从香港科技大学 ENTERPRIZE 战队 RM2025 开源数据集收集装甲板图片，另加入战队提供的 2 张实物照片，存入 <code>datasets\armor\raw\enterprize</code>。</p>
       <ul>
-        <li>红、蓝各 ≥500 张，覆盖 0.5~5m 距离、正侧斜角、强光/暗光、复杂背景、遮挡、运动模糊</li>
-        <li>按场景分文件夹留存，便于统计与复盘</li>
+        <li>下载并解压 <code>RM2025-Armor-Public-Dataset.zip</code>：实测 1499 张图片 + 1498 个源标签（2400 个框）</li>
+        <li>2 张战队实物图已裁除手机截图黑边，存入 <code>raw\enterprize\manual</code> 并纳入 train（<code>team_blue_0001.jpg</code> / <code>team_red_0001.jpg</code>，待补标）</li>
+        <li>来源与合规声明见 <code>docs\annotation_guide.md</code>；不使用他人已训练装甲板权重</li>
       </ul>
-      <p class="meta">验收：原始图片数量与场景覆盖统计表。</p>
+      <p class="meta">验收通过：原始图片已入库，来源与标签映射规则明确。</p>
     </div>
   </details>
 
-  <details class="stage todo">
-    <summary class="stage-head"><span class="num">3</span><span class="title">标注与 YOLO 格式数据集制作</span><span class="tag">待开始</span><span class="arrow">&#9654;</span></summary>
+  <details class="stage active" open>
+    <summary class="stage-head"><span class="num">3</span><span class="title">标注与 YOLO 格式数据集制作</span><span class="tag">进行中</span><span class="arrow">&#9654;</span></summary>
     <div class="body">
-      <p>用 LabelImg 标注并生成 YOLO 标签，按 7:2:1 划分 train / val / test。</p>
+      <p>源标签映射为两类作为预标注，再以 LabelImg 逐张核对修正，按 7:2:1 划分 train / val / test。</p>
+      <ul>
+        <li>已执行 <code>scripts\split_dataset.py</code>：剔除死亡状态 220 框与 116 张纯负样本，映射 <code>1→0 red_armor</code>、<code>2→1 blue_armor</code>，抽图核对红蓝框颜色正确</li>
+        <li>划分结果：train 970 / val 276 / test 139，共 1385 张、2180 框（red 1266 / blue 914）；<code>check_labels.py</code> 校验通过</li>
+        <li>待完成：用 LabelImg 核对预标注并补标 2 张战队实物图，确认 0 空标签、0 错误</li>
+      </ul>
       <ul>
         <li>类别：<code>0 = red_armor</code>，<code>1 = blue_armor</code></li>
         <li>框紧贴两根灯条整体外沿；严重过曝或遮挡过半不标</li>

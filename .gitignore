@@ -21,12 +21,12 @@ datasets/armor/raw/*
 !datasets/armor/raw/.gitkeep
 datasets/armor/images/*/*
 !datasets/armor/images/*/.gitkeep
+datasets/armor/reference/*
+!datasets/armor/reference/.gitkeep
 
-# 测试截图（可能含人像；本地保留，需入库的对比图再单独 git add -f）
-results/scenarios/*.jpg
-results/scenarios/*.png
-results/compare/*.jpg
-results/compare/*.png
+# 测试与标注预览截图（可能含人像；本地保留，需入库的对比图再单独 git add -f）
+results/**/*.jpg
+results/**/*.png
 
 # 编辑器与系统文件
 .vscode/
