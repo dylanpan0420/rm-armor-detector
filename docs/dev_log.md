@@ -104,3 +104,23 @@ git push origin develop
 3. **阶段 4~5**：基于官方 COCO 权重微调得到自训 `best.pt`，在同一测试集上完成微调前后定量与定性对比。
 4. **阶段 6~7**：USB 摄像头实时检测、现场切换红/蓝目标、显示中心坐标，完成多场景测试报告。
 5. **验收前**：由 `develop` 合并生成 `main` 分支并设置保护规则，提交仓库链接 `https://github.com/dylanpan0420/rm-armor-detector`。
+
+---
+
+## 2026-12-24（第 2 天）
+
+- **当日进度**：阶段 1「预训练 YOLO 基础推理」完成，累计 2 / 8 阶段完成；下一步为阶段 2「装甲板数据集采集」。
+- **代码仓库**：<https://github.com/dylanpan0420/rm-armor-detector>（开发分支 `develop`）
+
+### 完成内容
+
+1. 编写 `src/demo_pretrained.py`：加载官方 COCO 权重 `weights/yolov8n.pt`，支持单图与摄像头实时推理，提供 `--source` / `--conf` / `--imgsz` / `--save` / `--max-frames` / `--no-show` / `--cpu` 参数；画面显示检测框、类别、置信度与 FPS，终端输出每个目标的检测框与中心坐标，并在结束时统计平均推理耗时与 FPS；OpenCV 读存图兼容中文路径，按 `q` 退出、`s` 保存当前帧。
+2. 摄像头设备确认：系统存在两路视频设备，`index=0`（HD webcam，最高 1280×720）为笔记本内置摄像头，`index=1`（Full HD webcam，支持 1920×1080）为外接 USB 摄像头；脚本默认 `--source 1`。
+3. 实测结果：单图推理检出 `person 0.741`；USB 摄像头 `index=1` 连续 15 帧稳定检出 `laptop 0.57~0.80`，偶发 `bus/tv` 误检，平均推理 43.2 ms（约 23.2 FPS）；对装甲板完全无识别能力，可作为微调前基线对比素材。
+4. 工程维护：清理 0 字节遗留文件 `src/demopretrain.py`；修复 VS Code Pylance 对依赖导入误报（`.vscode/settings.json` 指向项目 `.venv`，属本地配置不入库）；`.gitignore` 排除 `results/scenarios/*.jpg` 等测试截图，避免含人像的调试图进入公开仓库；同步更新阶段进度页 `docs/progress.html`。
+
+### 阶段 1 运行命令
+
+```powershell
+& "D:\kaohe\.venv\Scripts\python.exe" -X utf8 "D:\kaohe\src\demo_pretrained.py" --source 1
+```

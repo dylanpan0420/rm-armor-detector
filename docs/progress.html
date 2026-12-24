@@ -60,10 +60,10 @@
 <body>
 <div class="wrap">
   <h1>RoboMaster 装甲板识别系统</h1>
-  <p class="sub">项目阶段进度 · 目录 <code>D:\kaohe</code> · 更新于 2026-12-23 22:41</p>
+  <p class="sub">项目阶段进度 · 目录 <code>D:\kaohe</code> · 更新于 2026-12-24 20:40</p>
 
   <div class="stats">
-    <div class="stat"><div class="label">阶段进度</div><div class="value">1 / 8 已完成</div></div>
+    <div class="stat"><div class="label">阶段进度</div><div class="value">2 / 8 已完成</div></div>
     <div class="stat"><div class="label">计算设备</div><div class="value">RTX 5060 Laptop</div></div>
     <div class="stat"><div class="label">PyTorch</div><div class="value">2.11.0+cu128</div></div>
     <div class="stat"><div class="label">官方权重</div><div class="value">yolov8n.pt 就绪</div></div>
@@ -85,20 +85,22 @@
     </div>
   </details>
 
-  <details class="stage active" open>
-    <summary class="stage-head"><span class="num">1</span><span class="title">预训练 YOLO 基础推理</span><span class="tag">下一步</span><span class="arrow">&#9654;</span></summary>
+  <details class="stage done" open>
+    <summary class="stage-head"><span class="num">1</span><span class="title">预训练 YOLO 基础推理</span><span class="tag">已完成</span><span class="arrow">&#9654;</span></summary>
     <div class="body">
       <p>加载 <code>yolov8n.pt</code> 对单图与 USB 摄像头做基础目标检测，确认图像通路与可视化。</p>
       <ul>
-        <li>编写 <code>src\demo_pretrained.py</code>：单图推理 + 摄像头实时推理</li>
-        <li>显示检测框、COCO 类别、置信度与 FPS</li>
+        <li>产出 <code>src\demo_pretrained.py</code>：支持单图 / 摄像头实时推理、<code>--source</code> / <code>--conf</code> / <code>--imgsz</code> / <code>--save</code> 等参数，按 <code>q</code> 退出、<code>s</code> 保存当前帧</li>
+        <li>画面显示检测框、COCO 类别、置信度与 FPS；终端输出每个目标的框与中心坐标</li>
+        <li>设备确认：本机 <code>index=1</code> 为 Full HD USB 摄像头（支持 1920×1080），<code>index=0</code> 为笔记本内置摄像头（最高 1280×720）；脚本默认使用 <code>1</code></li>
+        <li>实测：单图检出 <code>person 0.741</code>；USB 摄像头 15 帧实时检测稳定检出 <code>laptop 0.57~0.80</code>，偶发 <code>bus/tv</code> 误检，平均推理 43.2 ms（约 23.2 FPS）；对装甲板无识别能力，可作微调前基线</li>
       </ul>
-      <p class="meta">产出：<code>src\demo_pretrained.py</code>；验收：能检出人物、杯子等常见目标。</p>
+      <p class="meta">验收通过：官方预训练模型、USB 摄像头通路与可视化全部跑通。</p>
     </div>
   </details>
 
-  <details class="stage todo">
-    <summary class="stage-head"><span class="num">2</span><span class="title">装甲板数据集采集</span><span class="tag">待开始</span><span class="arrow">&#9654;</span></summary>
+  <details class="stage active" open>
+    <summary class="stage-head"><span class="num">2</span><span class="title">装甲板数据集采集</span><span class="tag">下一步</span><span class="arrow">&#9654;</span></summary>
     <div class="body">
       <p>用 USB 摄像头与自制红/蓝 LED 装甲板采集原始图片，存入 <code>datasets\armor\raw</code>。</p>
       <ul>
