@@ -1,0 +1,2 @@
+red_armor
+blue_armor

@@ -70,6 +70,14 @@ configs/data.yaml  →  weights/best.pt（从官方 yolov8n.pt 微调得到）
 
 **人工核对步骤**（LabelImg）：
 
+0. 在 VS Code 集成终端（PowerShell）一条命令启动，直接指定图片目录、类别列表和标签保存目录：
+
+   ```powershell
+   & "D:\kaohe\.venv\Scripts\labelImg.exe" "D:\kaohe\datasets\armor\images\train" "D:\kaohe\configs\classes.txt" "D:\kaohe\datasets\armor\labels\train"
+   ```
+
+   val / test 把两个目录名换成 `val` / `test` 即可。启动后确认工具栏格式为 **YOLO**（不是 PascalVOC）。
+
 1. 打开 LabelImg → `Open Dir` 选 `datasets/armor/images/train` → `Change Save Dir` 选 `datasets/armor/labels/train`；val、test 同理。
 2. 逐张核对预标注框：颜色是否正确、框是否紧贴两根灯条整体外沿、死亡状态是否被误标；按需要拖动框或改类别。
 3. 重点补标 `team_blue_0001.jpg`（蓝色灯条整车）与 `team_red_0001.jpg`（红色灯条特写），这两张当前为空标签。
