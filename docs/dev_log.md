@@ -124,3 +124,51 @@ git push origin develop
 ```powershell
 & "D:\kaohe\.venv\Scripts\python.exe" -X utf8 "D:\kaohe\src\demo_pretrained.py" --source 1
 ```
+
+---
+
+## 2026-12-24 晚间（第 2 天续）
+
+- **当日进度**：阶段 2「装甲板数据集采集」与阶段 3「标注与 YOLO 格式数据集制作」完成，累计 4 / 8 阶段；今日进度到此暂停，下一步为阶段 4「迁移学习微调」。
+- **代码仓库**：<https://github.com/dylanpan0420/rm-armor-detector>（开发分支 `develop`）
+
+### 完成内容
+
+1. **数据来源与合规边界**：选用香港科技大学 ENTERPRIZE 战队 RM2025 开源数据集 `RM2025-Armor-Public-Dataset.zip`（83 MB，实测 1499 张图片 + 1498 个源标签、2400 个框），另加入战队提供的 2 张实物照片（裁除手机截图黑边后存于 `raw\enterprize\manual`）。仅使用公开图片并以预标注 + 人工核对方式自主整理标签；不照搬其标签体系作为最终成果，不使用任何他人已训练的装甲板权重，微调一律从官方 COCO `yolov8n.pt` 起步。来源声明与标注规范见 `docs\annotation_guide.md`。
+2. **标签映射与 7:2:1 划分**：编写 `scripts\split_dataset.py`，源 `1→0 red_armor`、`2→1 blue_armor`，剔除死亡状态 220 框与 116 张纯负样本图（seed=42），产出 train 970 / val 276 / test 139；另编写 `scripts\check_labels.py`、`scripts\visualize_labels.py` 用于格式校验与标注抽查。
+3. **LabelImg 启动失败与替代方案**：在本机 Python 3.14 原环境与新建的 Python 3.11 独立环境中，PyQt5 的 `QApplication([])` 均触发 `0xC0000005` 崩溃（Qt5 与系统图形栈不兼容，与 Python 版本无关），桌面版 LabelImg 无法启动。改为编写零 Qt 依赖的本地 Web 标注器 `scripts\annotator_server.py` + `scripts\annotator.html`（`http://127.0.0.1:8765`，纯标准库，直接读写 YOLO `.txt`，支持预标注核对、画框、改类、删除、空标签筛选与切图自动保存），已在右侧预览面板打开并完成核对工作。
+4. **人工核对与补标**：通过本地标注器逐张核对 1385 张图，共修正 11 个标签文件——补出 12 个漏标框（9 张图）、修正 1 处类别错标（`train/1402.txt` 由 `1` 改为 `0`），并补标 2 张战队实物图（`team_blue_0001.jpg` 2 个蓝框、`team_red_0001.jpg` 1 个红框）。
+5. **漏标/错标专项审核**：对颜色统计、框内颜色一致性、框外成对竖直灯条与被剔除负样本做了交叉筛查。自动筛查中 47 处颜色告警、31 处框外灯条候选与 9 张被剔除图的亮条形状，经拼图目视核对均为橙红灯条 / 场地紫光装饰 / 死亡状态装甲板所致误报；但人工核对仍补出了 12 个自动筛查未检出的漏框，说明逐张人工核对不可省略。核对拼图保存在本地 `results\compare\`（由 `.gitignore` 排除，不入库）。
+6. **最终数据集统计**（`check_labels.py` 校验通过，0 空标签、0 格式异常）：
+
+| 划分 | 图片数 | 标注框 | red_armor | blue_armor | 空标签 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| train | 970 | 1554 | 926 | 628 | 0 |
+| val | 276 | 427 | 230 | 197 | 0 |
+| test | 139 | 211 | 119 | 92 | 0 |
+| **合计** | **1385** | **2192** | **1275** | **917** | **0** |
+
+### 常用命令
+
+```powershell
+# 启动本地 Web 标注器（Linux/Windows 统一用项目虚拟环境）
+& "D:\kaohe\.venv\Scripts\python.exe" -X utf8 "D:\kaohe\scripts\annotator_server.py"
+
+# 标签校验与标注抽查
+& "D:\kaohe\.venv\Scripts\python.exe" -X utf8 "D:\kaohe\scripts\check_labels.py"
+& "D:\kaohe\.venv\Scripts\python.exe" -X utf8 "D:\kaohe\scripts\visualize_labels.py" --split train --num 12
+```
+
+### 本节 Git 提交
+
+```text
+021381d feat: 本地 Web YOLO 标注核对工具（兼容预标注与补标）
+（随后一条 data: 提交记录人工核对修正的 11 个标签文件与当日日志）
+```
+
+### 下一步计划
+
+1. **阶段 4**：编写 `src\train.py`，基于官方 `weights/yolov8n.pt` 在自建数据集上微调，保存自训 `weights/best.pt` 及训练曲线、混淆矩阵、PR 曲线，并写 `docs/training_log.md`。
+2. **阶段 5**：在同一 `test` 集上用 `yolov8n.pt` 与 `best.pt` 做定量（mAP50/Precision/Recall/FPS）与定性（并排检测图）对比。
+3. **阶段 6~7**：USB 摄像头（`index=1`）实时检测、现场切换红/蓝目标、显示中心坐标，完成多场景测试报告与 README。
+4. **验收前**：由 `develop` 合并生成 `main` 分支并设置保护规则，提交仓库链接 <https://github.com/dylanpan0420/rm-armor-detector>。
