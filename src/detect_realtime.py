@@ -7,6 +7,7 @@
     - 现场按键切换锁定目标颜色：R 锁红、B 锁蓝、A/Tab 循环、Q 退出、S 保存当前帧
     - 可选 --calib 加载棋盘标定参数，逐帧去畸变后再检测与输出坐标
     - 默认锁定手动曝光与白平衡（DSHOW 实测 EXPOSURE 可控），避免目标放远时 AE 抬亮画面
+    - 可选 --roi 将推理限定在屏幕/演示区域，排除桌面耳机、键盘灯等外围误检
 
 运行示例（VS Code 集成终端 PowerShell）：
     & "D:\\kaohe\\.venv\\Scripts\\python.exe" -X utf8 "D:\\kaohe\\src\\detect_realtime.py"
@@ -93,6 +94,30 @@ def configure_camera(cap):
         print("  gain={:.1f}".format(cap.get(cv2.CAP_PROP_GAIN)))
     if args.brightness is not None:
         print("  brightness={:.1f}".format(cap.get(cv2.CAP_PROP_BRIGHTNESS)))
+
+
+def parse_roi(text, width, height):
+    """解析 --roi：归一化 0~1 坐标或像素坐标，返回 (x1,y1,x2,y2)。"""
+    if not text:
+        return None
+    vals = [float(v) for v in text.replace(" ", "").split(",")]
+    if len(vals) != 4:
+        raise ValueError("--roi 需要 4 个逗号分隔数字：x1,y1,x2,y2")
+    if max(vals) <= 1.5:
+        x1, y1, x2, y2 = vals[0] * width, vals[1] * height, vals[2] * width, vals[3] * height
+    else:
+        x1, y1, x2, y2 = vals
+    x1, y1 = max(0, int(x1)), max(0, int(y1))
+    x2, y2 = min(width, int(x2)), min(height, int(y2))
+    if x2 - x1 < 32 or y2 - y1 < 32:
+        raise ValueError("ROI 区域过小: {}".format((x1, y1, x2, y2)))
+    return x1, y1, x2, y2
+
+
+def shift_boxes(detections, dx, dy):
+    """把 ROI 内推理得到的框平移回整帧坐标系。"""
+    return [(c, conf, x1 + dx, y1 + dy, x2 + dx, y2 + dy, cx + dx, cy + dy)
+            for c, conf, x1, y1, x2, y2, cx, cy in detections]
 
 
 def load_undistort_maps(calib_path, width, height):
@@ -287,10 +312,11 @@ def run_camera(model, device, cam_id, maps):
     configure_camera(cap)
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    roi = parse_roi(args.roi, w, h)
     if maps is None and args.calib:
         maps = load_undistort_maps(args.calib, w, h)
-    print("摄像头已打开: index={}, {}x{}, device={}, lock={}, calib={}".format(
-        cam_id, w, h, device, args.lock, bool(maps)))
+    print("摄像头已打开: index={}, {}x{}, device={}, lock={}, calib={}, roi={}".format(
+        cam_id, w, h, device, args.lock, bool(maps), roi))
 
     lock = args.lock
     stab = None if args.no_stabilize else TemporalStabilizer(
@@ -312,9 +338,10 @@ def run_camera(model, device, cam_id, maps):
                 print("读取帧失败，退出")
                 break
             frame = apply_undistort(frame, maps)
-            luma = float(cv2.cvtColor(frame[::4, ::4], cv2.COLOR_BGR2GRAY).mean())
+            infer_img = frame[roi[1]:roi[3], roi[0]:roi[2]] if roi else frame
+            luma = float(cv2.cvtColor(infer_img[::4, ::4], cv2.COLOR_BGR2GRAY).mean())
             t0 = time.perf_counter()
-            results = model(frame, imgsz=args.imgsz, conf=args.conf,
+            results = model(infer_img, imgsz=args.imgsz, conf=args.conf,
                             device=device, verbose=False)
             infer_ms = (time.perf_counter() - t0) * 1000.0
             total_ms += infer_ms
@@ -322,11 +349,16 @@ def run_camera(model, device, cam_id, maps):
             ema_fps = fps if ema_fps is None else 0.8 * ema_fps + 0.2 * fps
             floor = args.conf * args.hold_ratio if stab else None
             candidates = filter_boxes(results[0], lock, floor)
+            if roi:
+                candidates = shift_boxes(candidates, roi[0], roi[1])
             if stab:
                 detections = stab.update(candidates)
             else:
                 detections = [d for d in candidates if d[1] >= args.conf]
-            vis = draw_hud(draw_detections(frame.copy(), detections),
+            canvas = frame.copy()
+            if roi and args.show_roi:
+                cv2.rectangle(canvas, (roi[0], roi[1]), (roi[2], roi[3]), (0, 255, 0), 1)
+            vis = draw_hud(draw_detections(canvas, detections),
                            ema_fps, infer_ms, lock, len(detections), bool(maps),
                            luma, bool(stab))
             if args.save:
@@ -419,6 +451,8 @@ def main():
     ap.add_argument("--hold-ratio", type=float, default=0.55,
                     help="已确认轨迹的低置信度续命比例，默认 0.55（阈值*比例）")
     ap.add_argument("--stab-smooth", type=float, default=0.45, help="稳定框坐标平滑系数，默认 0.45")
+    ap.add_argument("--roi", default="", help="检测区域 x1,y1,x2,y2（归一化 0~1 或像素），排除视野外围误检")
+    ap.add_argument("--show-roi", action="store_true", help="画面上绘制 ROI 边框用于位置校准")
     args = ap.parse_args()
     setup_utf8()
 
