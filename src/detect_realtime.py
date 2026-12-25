@@ -1,0 +1,303 @@
+﻿# -*- coding: utf-8 -*-
+"""阶段 6：基于自训权重的 RoboMaster 装甲板实时检测系统。
+
+功能：
+    - USB 摄像头实时检测红/蓝装甲板（默认 index=1，本机 Full HD USB 相机）
+    - 显示检测框、类别、置信度、中心十字与 (cx, cy) 坐标、FPS 与推理耗时
+    - 现场按键切换锁定目标颜色：R 锁红、B 锁蓝、A/Tab 循环、Q 退出、S 保存当前帧
+    - 可选 --calib 加载棋盘标定参数，逐帧去畸变后再检测与输出坐标
+
+运行示例（VS Code 集成终端 PowerShell）：
+    & "D:\\kaohe\\.venv\\Scripts\\python.exe" -X utf8 "D:\\kaohe\\src\\detect_realtime.py"
+    & "D:\\kaohe\\.venv\\Scripts\\python.exe" -X utf8 "D:\\kaohe\\src\\detect_realtime.py" --lock red
+    & "D:\\kaohe\\.venv\\Scripts\\python.exe" -X utf8 "D:\\kaohe\\src\\detect_realtime.py" --calib "D:\\kaohe\\configs\\camera_calibration.yaml"
+    & "D:\\kaohe\\.venv\\Scripts\\python.exe" -X utf8 "D:\\kaohe\\src\\detect_realtime.py" --source "D:\\kaohe\\datasets\\armor\\images\\test\\0950.jpg" --save --no-show
+"""
+import argparse
+import ctypes
+import os
+import sys
+import time
+
+import cv2
+import numpy as np
+from ultralytics import YOLO
+
+ROOT = r"D:\kaohe"
+DEFAULT_WEIGHTS = os.path.join(ROOT, "weights", "best.pt")
+SAVE_DIR = os.path.join(ROOT, "results", "scenarios")
+NAMES = {0: "red_armor", 1: "blue_armor"}
+# OpenCV 使用 BGR：红色 (0,0,255)，蓝色 (255,0,0)
+COLORS = {0: (0, 0, 255), 1: (255, 0, 0)}
+LOCK_CYCLE = ["all", "red", "blue"]
+
+
+def setup_utf8():
+    """Windows 控制台切换 UTF-8，避免中文输出乱码。"""
+    if os.name == "nt":
+        try:
+            ctypes.windll.kernel32.SetConsoleOutputCP(65001)
+            ctypes.windll.kernel32.SetConsoleInputCP(65001)
+        except Exception:
+            pass
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+
+def imread_unicode(path, flag=cv2.IMREAD_COLOR):
+    data = np.fromfile(path, dtype=np.uint8)
+    return cv2.imdecode(data, flag) if data.size else None
+
+
+def imwrite_unicode(path, img):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    ext = os.path.splitext(path)[1] or ".jpg"
+    ok, buf = cv2.imencode(ext, img)
+    if ok:
+        buf.tofile(path)
+    return ok
+
+
+def load_undistort_maps(calib_path, width, height):
+    """读取 OpenCV FileStorage 标定文件，返回预计算的 remap 查找表。
+
+    标定 yaml 需包含 camera_matrix (3x3) 与 dist_coeffs (1xN 或 Nx1)。
+    """
+    if not calib_path:
+        return None
+    fs = cv2.FileStorage(calib_path, cv2.FILE_STORAGE_READ)
+    if not fs.isOpened():
+        raise FileNotFoundError("无法读取标定文件: " + calib_path)
+    k = fs.getNode("camera_matrix").mat()
+    d = fs.getNode("dist_coeffs").mat()
+    fs.release()
+    if k is None or d is None:
+        raise ValueError("标定文件缺少 camera_matrix 或 dist_coeffs: " + calib_path)
+    d = d.reshape(-1, 1).astype(np.float64)
+    new_k, _ = cv2.getOptimalNewCameraMatrix(k, d, (width, height), 1, (width, height))
+    map1, map2 = cv2.initUndistortRectifyMap(
+        k, d, None, new_k, (width, height), cv2.CV_16SC2)
+    print("已加载相机标定，逐帧去畸变: " + calib_path)
+    return map1, map2
+
+
+def apply_undistort(frame, maps):
+    return cv2.remap(frame, maps[0], maps[1], cv2.INTER_LINEAR) if maps else frame
+
+
+def filter_boxes(result, lock):
+    """按锁定颜色过滤检测结果，返回 (cls_id, conf, x1, y1, x2, y2, cx, cy)。"""
+    out = []
+    if result.boxes is None:
+        return out
+    for box in result.boxes:
+        cls = int(box.cls.item())
+        if cls not in NAMES:
+            continue
+        if lock != "all" and NAMES[cls] != lock + "_armor":
+            continue
+        conf = float(box.conf.item())
+        x1, y1, x2, y2 = [float(v) for v in box.xyxy[0].tolist()]
+        out.append((cls, conf, x1, y1, x2, y2, (x1 + x2) / 2, (y1 + y2) / 2))
+    return out
+
+
+def draw_detections(frame, detections):
+    """绘制检测框、类别/置信度标签、中心十字与像素中心坐标。"""
+    for cls, conf, x1, y1, x2, y2, cx, cy in detections:
+        col = COLORS.get(cls, (0, 255, 0))
+        ix1, iy1, ix2, iy2 = int(x1), int(y1), int(x2), int(y2)
+        icx, icy = int(round(cx)), int(round(cy))
+        cv2.rectangle(frame, (ix1, iy1), (ix2, iy2), col, 2)
+        # 中心十字
+        cv2.drawMarker(frame, (icx, icy), col, cv2.MARKER_CROSS, 14, 2)
+        label = "{} {:.2f}".format(NAMES[cls], conf)
+        ly = max(20, iy1 - 6)
+        cv2.putText(frame, label, (ix1, ly), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55, (0, 0, 0), 3, cv2.LINE_AA)
+        cv2.putText(frame, label, (ix1, ly), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55, col, 1, cv2.LINE_AA)
+        coord = "({},{})".format(icx, icy)
+        cy_txt = min(frame.shape[0] - 6, iy2 + 18)
+        cv2.putText(frame, coord, (ix1, cy_txt), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.5, (0, 0, 0), 3, cv2.LINE_AA)
+        cv2.putText(frame, coord, (ix1, cy_txt), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.5, (255, 255, 255), 1, cv2.LINE_AA)
+    return frame
+
+
+def draw_hud(frame, fps, infer_ms, lock, count, calib_on):
+    """顶部状态栏。"""
+    hud = np.zeros((78, frame.shape[1], 3), dtype=np.uint8)
+    hud[:] = (18, 18, 18)
+    lines = [
+        "Armor Detection | Lock: {} | {} | targets: {}".format(
+            lock.upper(), "undistorted" if calib_on else "raw", count),
+        "FPS: {:.1f} | infer: {:.1f} ms | conf: {:.2f} | imgsz: {}".format(
+            fps, infer_ms, args.conf, args.imgsz),
+        "Keys: R=red  B=blue  A/Tab=cycle  S=save  Q=quit",
+    ]
+    for i, text in enumerate(lines):
+        cv2.putText(hud, text, (10, 20 + i * 24), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55, (230, 230, 230), 1, cv2.LINE_AA)
+    return np.vstack([hud, frame])
+
+
+def print_detections(detections, frame_idx):
+    if not detections:
+        print("[frame {}] 未检测到目标".format(frame_idx))
+        return
+    for cls, conf, x1, y1, x2, y2, cx, cy in detections:
+        print("[frame {}] {:<10s} conf={:.3f} box=[{:.0f},{:.0f},{:.0f},{:.0f}] center=({:.0f},{:.0f})".format(
+            frame_idx, NAMES[cls], conf, x1, y1, x2, y2, cx, cy))
+
+
+def handle_key(key, lock):
+    """返回 (新的锁定模式, 是否退出)。"""
+    if key in (ord("q"), 27):
+        return lock, True
+    if key in (ord("r"), ord("R")):
+        return "red", False
+    if key in (ord("b"), ord("B")):
+        return "blue", False
+    if key in (ord("a"), ord("A"), 9):  # A 或 Tab 循环切换
+        return LOCK_CYCLE[(LOCK_CYCLE.index(lock) + 1) % len(LOCK_CYCLE)], False
+    return lock, False
+
+
+def run_camera(model, device, cam_id, maps):
+    cap = cv2.VideoCapture(cam_id)
+    if not cap.isOpened():
+        raise RuntimeError("无法打开摄像头 index={}，请检查设备占用或索引".format(cam_id))
+    # 免驱 USB 摄像头在 YUY2 下 720p 带宽吃紧，优先请求 MJPG 以提升采集帧率
+    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+    if args.width > 0:
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
+    if args.height > 0:
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
+    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    if maps is None and args.calib:
+        maps = load_undistort_maps(args.calib, w, h)
+    print("摄像头已打开: index={}, {}x{}, device={}, lock={}, calib={}".format(
+        cam_id, w, h, device, args.lock, bool(maps)))
+
+    lock = args.lock
+    ema_fps = None
+    frame_idx = 0
+    saved = 0
+    total_ms = 0.0
+    capture_ms = 0.0
+    wall_start = time.perf_counter()
+    try:
+        while True:
+            tc = time.perf_counter()
+            ret, frame = cap.read()
+            capture_ms += (time.perf_counter() - tc) * 1000.0
+            if not ret:
+                print("读取帧失败，退出")
+                break
+            frame = apply_undistort(frame, maps)
+            t0 = time.perf_counter()
+            results = model(frame, imgsz=args.imgsz, conf=args.conf,
+                            device=device, verbose=False)
+            infer_ms = (time.perf_counter() - t0) * 1000.0
+            total_ms += infer_ms
+            fps = 1000.0 / max(infer_ms, 1e-3)
+            ema_fps = fps if ema_fps is None else 0.8 * ema_fps + 0.2 * fps
+            detections = filter_boxes(results[0], lock)
+            vis = draw_hud(draw_detections(frame.copy(), detections),
+                           ema_fps, infer_ms, lock, len(detections), bool(maps))
+            if args.save:
+                imwrite_unicode(os.path.join(SAVE_DIR, "armor_cam_{:03d}.jpg".format(frame_idx)), vis)
+            if frame_idx % args.print_every == 0:
+                print_detections(detections, frame_idx)
+            if not args.no_show:
+                cv2.imshow("Armor Detection", vis)
+                key = cv2.waitKey(1) & 0xFF
+                lock, quit_flag = handle_key(key, lock)
+                if quit_flag:
+                    break
+                if key == ord("s"):
+                    out = os.path.join(SAVE_DIR, "armor_cam_{}.jpg".format(int(time.time())))
+                    imwrite_unicode(out, vis)
+                    saved += 1
+                    print("已保存当前帧: " + out)
+            frame_idx += 1
+            if args.max_frames > 0 and frame_idx >= args.max_frames:
+                break
+    finally:
+        cap.release()
+        cv2.destroyAllWindows()
+    wall_s = time.perf_counter() - wall_start
+    avg_ms = total_ms / max(frame_idx, 1)
+    avg_cap = capture_ms / max(frame_idx, 1)
+    print("实时检测结束: 共 {} 帧，手动保存 {} 张".format(frame_idx, saved))
+    print("性能: 平均采集 {:.1f} ms | 推理 {:.1f} ms (约 {:.1f} FPS) | 端到端 {:.1f} FPS".format(
+        avg_cap, avg_ms, 1000.0 / max(avg_ms, 1e-3), frame_idx / max(wall_s, 1e-3)))
+
+
+def run_image(model, device, path, maps):
+    img = imread_unicode(path)
+    if img is None:
+        raise FileNotFoundError("无法读取图片: " + path)
+    if maps is None and args.calib:
+        maps = load_undistort_maps(args.calib, img.shape[1], img.shape[0])
+    img = apply_undistort(img, maps)
+    t0 = time.perf_counter()
+    results = model(img, imgsz=args.imgsz, conf=args.conf, device=device, verbose=False)
+    infer_ms = (time.perf_counter() - t0) * 1000.0
+    detections = filter_boxes(results[0], args.lock)
+    print_detections(detections, 0)
+    vis = draw_hud(draw_detections(img.copy(), detections),
+                   1000.0 / max(infer_ms, 1e-3), infer_ms, args.lock,
+                   len(detections), bool(maps))
+    if args.save:
+        out = os.path.join(SAVE_DIR, "armor_image_result.jpg")
+        imwrite_unicode(out, vis)
+        print("结果已保存: " + out)
+    if not args.no_show:
+        cv2.imshow("Armor Detection", vis)
+        print("按任意键关闭窗口")
+        cv2.waitKey(0)
+        cv2.destroyAllWindows()
+
+
+def main():
+    global args
+    ap = argparse.ArgumentParser(description="RoboMaster 装甲板实时检测（红/蓝分类 + 锁定切换）")
+    ap.add_argument("--source", default="1", help="摄像头索引(默认 1=USB)或图片路径")
+    ap.add_argument("--weights", default=DEFAULT_WEIGHTS, help="自训权重路径")
+    ap.add_argument("--conf", type=float, default=0.30, help="置信度阈值，默认 0.30")
+    ap.add_argument("--imgsz", type=int, default=640, help="推理输入尺寸，默认 640")
+    ap.add_argument("--lock", choices=["all", "red", "blue"], default="all", help="初始锁定颜色")
+    ap.add_argument("--width", type=int, default=1280, help="摄像头采集宽度，0 表示不设置")
+    ap.add_argument("--height", type=int, default=720, help="摄像头采集高度，0 表示不设置")
+    ap.add_argument("--calib", default="", help="可选相机标定 yaml，启用逐帧去畸变")
+    ap.add_argument("--save", action="store_true", help="保存每帧/结果图到 results/scenarios")
+    ap.add_argument("--no-show", action="store_true", help="不弹出窗口（自动化验证用）")
+    ap.add_argument("--max-frames", type=int, default=0, help="最多处理帧数，0 表示不限")
+    ap.add_argument("--print-every", type=int, default=10, help="每隔多少帧打印中心坐标")
+    ap.add_argument("--cpu", action="store_true", help="强制使用 CPU")
+    args = ap.parse_args()
+    setup_utf8()
+
+    import torch
+    device = "cpu" if args.cpu else ("cuda" if torch.cuda.is_available() else "cpu")
+    if not os.path.isfile(args.weights):
+        raise FileNotFoundError("权重不存在: " + args.weights)
+    model = YOLO(args.weights)
+    print("已加载自训权重: " + args.weights)
+    print("推理设备: {} | conf={} | imgsz={}".format(device, args.conf, args.imgsz))
+    maps = load_undistort_maps(args.calib, args.width, args.height) if args.calib and not args.source.isdigit() else None
+    if args.source.isdigit():
+        run_camera(model, device, int(args.source), maps)
+    else:
+        run_image(model, device, args.source, maps)
+
+
+if __name__ == "__main__":
+    main()

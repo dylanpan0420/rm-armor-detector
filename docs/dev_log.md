@@ -237,3 +237,22 @@ git push origin develop
 2. 加分项 A 数字识别（新建数字分类数据集 + 分类模型 + 结果整合）
 3. 加分项 B 复杂场景增强对比、加分项 C ONNX 导出与速度对比
 4. 阶段 7 多场景测试报告、README、演示视频、开发总结与答辩材料；验收前 `develop` → `main`
+
+---
+
+## 2026-12-25 晚间续：阶段 6 实时检测系统完成
+
+按「不拘泥于加分项、先把系统本身做扎实」的推进思路，完成 `src\detect_realtime.py`。
+
+1. **功能**：加载 `weights\best.pt`，USB 摄像头 `index=1` 逐帧检测；叠加红/蓝检测框、类别与置信度、中心十字与 `(cx, cy)` 像素坐标、FPS 与推理耗时、当前锁定状态；按键 `R`/`B` 锁定红/蓝、`A`/`Tab` 循环全部→红→蓝、`S` 保存当前帧、`Q` 退出，锁定在推理后处理中过滤。
+2. **兼容性预留**：`--calib` 可加载 OpenCV FileStorage 标定 yaml（含 `camera_matrix` 与 `dist_coeffs`），用 `initUndistortRectifyMap + remap` 逐帧去畸变；`np.fromfile + cv2.imdecode / imencode + tofile` 兼容中文路径；支持 `--source` 传图片路径做单图验证。
+3. **采集优化**：免驱 USB 摄像头在 YUY2 下 720p 带宽吃紧，显式请求 MJPG 后平均采集耗时明显下降；同时统计采集与推理耗时便于定位瓶颈。
+4. **验证结果**：
+   - 单图 `0950.jpg`：`red_armor 0.851 @(1175,316)`、`blue_armor 0.764 @(284,194)`、`red_armor 0.346 @(884,320)`；`--lock red` 后仅保留两个红色目标，绘制效果见 `results\scenarios\armor_image_result.jpg`（本地留存）。
+   - USB 摄像头 20 帧：1280×720 MJPG，平均采集 59.3 ms、推理 29.0 ms（34.5 FPS 推理）、端到端 9.1 FPS；当前视野无装甲板故未检出，通路正常。
+5. 阶段进度更新为 **7 / 8 已完成**，下一步为阶段 7（多场景测试与报告）及后续材料整理；加分项按实际可行性自然融入，不逐项硬凑。
+
+```powershell
+# 启动实时检测（q 退出，r/b 锁色，s 保存帧）
+& "D:\kaohe\.venv\Scripts\python.exe" -X utf8 "D:\kaohe\src\detect_realtime.py"
+```
