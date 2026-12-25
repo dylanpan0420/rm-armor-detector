@@ -1,0 +1,82 @@
+[
+  {
+    "index": 1,
+    "file": "slides/red_01_1405.jpg",
+    "source": "train/1405.jpg",
+    "color": "red",
+    "digit": "1",
+    "conf": 0.818
+  },
+  {
+    "index": 2,
+    "file": "slides/red_02_0257.jpg",
+    "source": "train/0257.jpg",
+    "color": "red",
+    "digit": "2",
+    "conf": 0.863
+  },
+  {
+    "index": 3,
+    "file": "slides/red_03_0031.jpg",
+    "source": "train/0031.jpg",
+    "color": "red",
+    "digit": "1",
+    "conf": 0.819
+  },
+  {
+    "index": 4,
+    "file": "slides/red_04_0432.jpg",
+    "source": "train/0432.jpg",
+    "color": "red",
+    "digit": "4",
+    "conf": 0.839
+  },
+  {
+    "index": 5,
+    "file": "slides/blue_01_0862.jpg",
+    "source": "val/0862.jpg",
+    "color": "blue",
+    "digit": "2",
+    "conf": 0.866
+  },
+  {
+    "index": 6,
+    "file": "slides/blue_02_0846.jpg",
+    "source": "train/0846.jpg",
+    "color": "blue",
+    "digit": "1",
+    "conf": 0.854
+  },
+  {
+    "index": 7,
+    "file": "slides/blue_03_1473.jpg",
+    "source": "train/1473.jpg",
+    "color": "blue",
+    "digit": "1",
+    "conf": 0.705
+  },
+  {
+    "index": 8,
+    "file": "slides/blue_04_1096.jpg",
+    "source": "train/1096.jpg",
+    "color": "blue",
+    "digit": "1",
+    "conf": 0.849
+  },
+  {
+    "index": 9,
+    "file": "slides/mix_01_1157.jpg",
+    "source": "train/1157.jpg",
+    "color": "red+blue",
+    "digit": "3 / 4",
+    "conf": 0.833
+  },
+  {
+    "index": 10,
+    "file": "slides/mix_02_0471.jpg",
+    "source": "train/0471.jpg",
+    "color": "red+blue",
+    "digit": "4 / 2",
+    "conf": 0.873
+  }
+]

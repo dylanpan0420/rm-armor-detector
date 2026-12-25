@@ -167,6 +167,7 @@
         <li>按键 <code>R</code> 锁红、<code>B</code> 锁蓝、<code>A</code>/<code>Tab</code> 循环全部→红→蓝、<code>S</code> 保存当前帧、<code>Q</code> 退出；锁定在推理后处理中过滤，零额外耗时</li>
         <li>预留 <code>--calib</code> 相机标定去畸变开关（棋盘标定后启用）、<code>--width/--height</code> 分辨率、<code>--conf</code> 阈值、<code>--save</code> 存帧等参数</li>
         <li>实测：test 图检出 <code>red_armor 0.85 / blue_armor 0.76</code> 等并正确输出中心坐标，锁红过滤生效；USB 摄像头 20 帧推理 29.0 ms（34.5 FPS）、采集 59.3 ms、端到端 9.1 FPS</li>
+        <li>演示配套 <code>demo\index.html</code>：10 张真实装甲板图片（红 4 / 蓝 4 / 红蓝同框 2，数字 1~4），纯黑全屏自动轮播，<code>-/=</code> 缩放模拟远近、<code>H</code> 显隐提示、<code>F</code> 全屏；已验证 10 张在 100%/55% 缩放下均检出，9 张在 28% 仍检出</li>
       </ul>
       <p class="meta">验收通过：USB 摄像头通路、红蓝可视化、中心坐标与锁定切换均验证通过。</p>
     </div>

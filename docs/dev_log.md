@@ -267,3 +267,15 @@ git push origin develop
 - `index=1`：视角较平、畸变小，为笔记本内置摄像头。
 
 因此阶段 1 按「HD webcam / Full HD webcam 名称与最大分辨率」推断出的 `index=1=USB` **有误，现予作废**。已将 `src\detect_realtime.py` 与 `src\demo_pretrained.py` 的默认 `--source` 统一改为 `0`，并同步修正 `docs\progress.html`。后续所有 USB 摄像头实测与演示视频均以 `index=0` 为准。
+
+---
+
+## 2026-12-25 晚间：全屏演示图页（无实物装甲板时的演示方案）
+
+用户提供的是带白描边的示意图而非真实发光灯条，放远后检出失败，属于测试对象与训练数据域不匹配。为便于用 USB 相机对着屏幕做实时演示，构建 `demo\index.html`：
+
+1. `scripts/select_demo_images.py` 对 train/val 共 1246 张图用 `best.pt`（imgsz=960, conf=0.5）筛选，870 张合格，目视复核 24 张候选拼图（`results\compare\demo_candidates.jpg`，本地留存）。
+2. `scripts/build_demo_slides.py` 从中选定 10 张真实赛场装甲板图（红 4 / 蓝 4 / 红蓝同框 2，数字覆盖 1~4），按 YOLO 框并集裁掉无关边缘、等比居中到 1920×1080 纯黑底，存 `demo\slides\`，生成 `demo\slides.json` 与 `demo\preview.jpg`。
+3. `demo\index.html` 纯黑全屏自动轮播（6 秒/张），默认隐藏 HUD 避免文字干扰相机画面；`Space` 暂停、`←/→` 切图、`-/=`/滚轮缩放（100%/75%/55%/40%/28%）模拟由近及远、`1~9,0` 直跳、`H` 显隐提示、`F` 全屏、`R` 复位。数据内嵌避免本地 file:// 的 fetch 限制。
+4. 检出稳定性验证（`weights/best.pt`, imgsz=960, conf=0.15）：10 张在 100% 与 55% 档全部检出；28% 档 9/10 检出（最低置信度 0.70~0.86），仅 `blue_01_1369` 漏检后已替换为近远均稳的 `val/0862`（数字 2）。
+5. 同步 `docs\progress.html` 阶段 6 说明；未改动检测权重，未重训。
