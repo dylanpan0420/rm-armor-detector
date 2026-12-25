@@ -362,4 +362,4 @@ git push origin develop
 
 阶段 7：多场景测试与 `docs\test_report.md`、`README.md`、完整运行演示视频、开发总结与答辩材料；验收前由 `develop` 合并生成 `main`。加分项（数字识别 / 复杂场景优化 / ONNX 部署）按实际时间与实际价值自然融入，不逐项硬凑。
 
-Git：今日所有提交（`2e26b13`、`46d39ea`、`3af31a8`、`e6c307e`、`b3b124a`、`a011c49`、`ece5578`、`24a0385`）均已推送 `origin/develop`，本地与远端一致。
+Git：今日所有提交（`2e26b13`、`46d39ea`、`3af31a8`、`e6c307e`、`b3b124a`、`a011c49`、`ece5578`、`24a0385`、`f2059cb`、`5b84bbf`）均已推送 `origin/develop`，本地与远端一致。本机环境代理 `127.0.0.1:64714` 返回 502 时，可清空 `HTTP_PROXY`/`HTTPS_PROXY` 直连推送。
