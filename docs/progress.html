@@ -92,7 +92,7 @@
       <ul>
         <li>产出 <code>src\demo_pretrained.py</code>：支持单图 / 摄像头实时推理、<code>--source</code> / <code>--conf</code> / <code>--imgsz</code> / <code>--save</code> 等参数，按 <code>q</code> 退出、<code>s</code> 保存当前帧</li>
         <li>画面显示检测框、COCO 类别、置信度与 FPS；终端输出每个目标的框与中心坐标</li>
-        <li>设备确认：本机 <code>index=1</code> 为 Full HD USB 摄像头（支持 1920×1080），<code>index=0</code> 为笔记本内置摄像头（最高 1280×720）；脚本默认使用 <code>1</code></li>
+        <li>设备确认（12-25 实测对照后更正）：本机 <code>index=0</code> 为外接广角 USB 摄像头（画面边缘有明显桶形弯曲，与任务指定设备一致），<code>index=1</code> 为笔记本内置摄像头；两路在 MJPG 下均可设 1280×720，因此阶段 1 依据分辨率上限的判断有误，脚本默认已统一改为 <code>0</code></li>
         <li>实测：单图检出 <code>person 0.741</code>；USB 摄像头 15 帧实时检测稳定检出 <code>laptop 0.57~0.80</code>，偶发 <code>bus/tv</code> 误检，平均推理 43.2 ms（约 23.2 FPS）；对装甲板无识别能力，可作微调前基线</li>
       </ul>
       <p class="meta">验收通过：官方预训练模型、USB 摄像头通路与可视化全部跑通。</p>
@@ -161,7 +161,7 @@
   <details class="stage done" open>
     <summary class="stage-head"><span class="num">6</span><span class="title">USB 摄像头实时识别系统</span><span class="tag">已完成</span><span class="arrow">&#9654;</span></summary>
     <div class="body">
-      <p><code>src\detect_realtime.py</code> 加载自训 <code>weights\best.pt</code>，调用 USB 摄像头（<code>index=1</code>，MJPG 1280×720）实时检测红/蓝装甲板。</p>
+      <p><code>src\detect_realtime.py</code> 加载自训 <code>weights\best.pt</code>，调用 USB 摄像头（<code>index=0</code>，MJPG 1280×720）实时检测红/蓝装甲板。</p>
       <ul>
         <li>画面显示红/蓝检测框、类别与置信度、中心十字与 <code>(cx, cy)</code> 像素坐标、FPS、推理耗时与锁定状态</li>
         <li>按键 <code>R</code> 锁红、<code>B</code> 锁蓝、<code>A</code>/<code>Tab</code> 循环全部→红→蓝、<code>S</code> 保存当前帧、<code>Q</code> 退出；锁定在推理后处理中过滤，零额外耗时</li>

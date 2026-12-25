@@ -8,8 +8,8 @@
     3. 在画面中显示检测框、COCO 类别、置信度与 FPS，终端打印目标中心坐标
 
 运行示例（VS Code 集成终端 PowerShell）：
-    # USB 摄像头实时检测（默认 index=1 为 Full HD webcam；按 q 退出，按 s 保存当前帧）
-    # 本机 index=0 为笔记本内置摄像头，可用 --source 0 切换
+    # USB 摄像头实时检测（默认 index=0 为外接广角 USB 相机；按 q 退出，按 s 保存当前帧）
+    # 本机 index=1 为笔记本内置摄像头，可用 --source 1 切换
     & "D:\\kaohe\\.venv\\Scripts\\python.exe" -X utf8 "D:\\kaohe\\src\\demo_pretrained.py" --source 1
 
     # 单张图片检测并显示窗口
@@ -185,7 +185,7 @@ def run_image(model, device, path):
 def main():
     global args
     parser = argparse.ArgumentParser(description="官方 COCO 预训练 YOLOv8n 基础推理 demo")
-    parser.add_argument("--source", default="1", help="摄像头索引(本机 1=Full HD USB, 0=内置)或图片路径，默认 1")
+    parser.add_argument("--source", default="0", help="摄像头索引(本机 0=外接 USB 广角, 1=内置)或图片路径，默认 0")
     parser.add_argument("--weights", default=DEFAULT_WEIGHTS, help="模型权重路径")
     parser.add_argument("--conf", type=float, default=0.25, help="置信度阈值")
     parser.add_argument("--imgsz", type=int, default=640, help="推理输入尺寸")

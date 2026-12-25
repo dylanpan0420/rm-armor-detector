@@ -2,7 +2,7 @@
 """阶段 6：基于自训权重的 RoboMaster 装甲板实时检测系统。
 
 功能：
-    - USB 摄像头实时检测红/蓝装甲板（默认 index=1，本机 Full HD USB 相机）
+    - USB 摄像头实时检测红/蓝装甲板（默认 index=0，本机广角 USB 相机；实测确认）
     - 显示检测框、类别、置信度、中心十字与 (cx, cy) 坐标、FPS 与推理耗时
     - 现场按键切换锁定目标颜色：R 锁红、B 锁蓝、A/Tab 循环、Q 退出、S 保存当前帧
     - 可选 --calib 加载棋盘标定参数，逐帧去畸变后再检测与输出坐标
@@ -269,7 +269,7 @@ def run_image(model, device, path, maps):
 def main():
     global args
     ap = argparse.ArgumentParser(description="RoboMaster 装甲板实时检测（红/蓝分类 + 锁定切换）")
-    ap.add_argument("--source", default="1", help="摄像头索引(默认 1=USB)或图片路径")
+    ap.add_argument("--source", default="0", help="摄像头索引(默认 0=外接 USB 广角相机；1=笔记本内置)或图片路径")
     ap.add_argument("--weights", default=DEFAULT_WEIGHTS, help="自训权重路径")
     ap.add_argument("--conf", type=float, default=0.30, help="置信度阈值，默认 0.30")
     ap.add_argument("--imgsz", type=int, default=640, help="推理输入尺寸，默认 640")

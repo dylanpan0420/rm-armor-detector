@@ -256,3 +256,14 @@ git push origin develop
 # 启动实时检测（q 退出，r/b 锁色，s 保存帧）
 & "D:\kaohe\.venv\Scripts\python.exe" -X utf8 "D:\kaohe\src\detect_realtime.py"
 ```
+
+---
+
+## 2026-12-25 晚间：摄像头索引更正（重要）
+
+用户指出当前窗口不是 USB 相机。用 OpenCV 分别打开 `index=0` 与 `index=1`（DSHOW / MSMF 两种后端均测），在 MJPG 下两路都可设为 1280×720，随后各抓一帧目视对照（`results\compare\cam_probe_DSHOW_0.jpg` / `cam_probe_DSHOW_1.jpg`，本地留存）：
+
+- `index=0`：广角、边缘桶形弯曲明显，与用户所述「镜头画面有点弯曲」及任务指定的外接 USB 相机一致；
+- `index=1`：视角较平、畸变小，为笔记本内置摄像头。
+
+因此阶段 1 按「HD webcam / Full HD webcam 名称与最大分辨率」推断出的 `index=1=USB` **有误，现予作废**。已将 `src\detect_realtime.py` 与 `src\demo_pretrained.py` 的默认 `--source` 统一改为 `0`，并同步修正 `docs\progress.html`。后续所有 USB 摄像头实测与演示视频均以 `index=0` 为准。
