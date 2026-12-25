@@ -122,11 +122,12 @@ def apply_undistort(frame, maps):
     return cv2.remap(frame, maps[0], maps[1], cv2.INTER_LINEAR) if maps else frame
 
 
-def filter_boxes(result, lock):
+def filter_boxes(result, lock, conf_floor=None):
     """按锁定颜色过滤检测结果，返回 (cls_id, conf, x1, y1, x2, y2, cx, cy)。"""
     out = []
     if result.boxes is None:
         return out
+    floor = args.conf if conf_floor is None else conf_floor
     for box in result.boxes:
         cls = int(box.cls.item())
         if cls not in NAMES:
@@ -134,9 +135,77 @@ def filter_boxes(result, lock):
         if lock != "all" and NAMES[cls] != lock + "_armor":
             continue
         conf = float(box.conf.item())
+        if conf < floor:
+            continue
         x1, y1, x2, y2 = [float(v) for v in box.xyxy[0].tolist()]
         out.append((cls, conf, x1, y1, x2, y2, (x1 + x2) / 2, (y1 + y2) / 2))
     return out
+
+
+def calc_iou(a, b):
+    ax1, ay1, ax2, ay2 = a
+    bx1, by1, bx2, by2 = b
+    ix1, iy1 = max(ax1, bx1), max(ay1, by1)
+    ix2, iy2 = min(ax2, bx2), min(ay2, by2)
+    iw, ih = max(0.0, ix2 - ix1), max(0.0, iy2 - iy1)
+    inter = iw * ih
+    union = max(0.0, (ax2 - ax1) * (ay2 - ay1)) + max(0.0, (bx2 - bx1) * (by2 - by1)) - inter
+    return inter / union if union > 1e-6 else 0.0
+
+
+class TemporalStabilizer:
+    """多帧轨迹确认 + 迟滞续命 + 坐标平滑，抑制单帧误检与远距忽有忽无。"""
+
+    def __init__(self, window=6, min_hits=2, iou_thr=0.15, hold_ratio=0.55, smooth=0.45):
+        self.window = window
+        self.min_hits = min_hits
+        self.iou_thr = iou_thr
+        self.hold_ratio = hold_ratio
+        self.smooth = smooth
+        self.tracks = []
+        self.frame = 0
+
+    def reset(self):
+        self.tracks = []
+        self.frame = 0
+
+    def update(self, candidates):
+        """candidates: filter_boxes 输出(已放宽到 conf*hold_ratio)，返回稳定后的检测列表。"""
+        self.frame += 1
+        matched = set()
+        for det in candidates:
+            cls, conf, x1, y1, x2, y2, _, _ = det
+            box = (x1, y1, x2, y2)
+            best_idx, best_iou = -1, 0.0
+            for i, t in enumerate(self.tracks):
+                if i in matched or t["cls"] != cls or self.frame - t["last"] > 2:
+                    continue
+                iou = calc_iou(t["box"], box)
+                if iou > best_iou:
+                    best_iou, best_idx = iou, i
+            if best_idx >= 0 and best_iou >= self.iou_thr:
+                t = self.tracks[best_idx]
+                matched.add(best_idx)
+                # 已确认轨迹可用低置信度候选续命，未确认轨迹仍需达到正式阈值
+                if t["hits"] < self.min_hits and conf < args.conf:
+                    continue
+                k = self.smooth if t["hits"] >= self.min_hits else 0.25
+                t["box"] = tuple((1 - k) * t["box"][j] + k * box[j] for j in range(4))
+                t["conf"] = (1 - k) * t["conf"] + k * conf
+                t["hits"] += 1
+                t["last"] = self.frame
+            elif conf >= args.conf:
+                self.tracks.append(dict(cls=cls, box=box, conf=conf,
+                                        hits=1, last=self.frame))
+        # 清理过期轨迹
+        self.tracks = [t for t in self.tracks if self.frame - t["last"] <= 2]
+        out = []
+        for t in self.tracks:
+            if t["hits"] >= self.min_hits and self.frame - t["last"] <= 1:
+                x1, y1, x2, y2 = t["box"]
+                out.append((t["cls"], t["conf"], x1, y1, x2, y2,
+                            (x1 + x2) / 2, (y1 + y2) / 2))
+        return out
 
 
 def draw_detections(frame, detections):
@@ -163,14 +232,15 @@ def draw_detections(frame, detections):
     return frame
 
 
-def draw_hud(frame, fps, infer_ms, lock, count, calib_on, luma=None):
+def draw_hud(frame, fps, infer_ms, lock, count, calib_on, luma=None, stab_on=True):
     """顶部状态栏。"""
     hud = np.zeros((78, frame.shape[1], 3), dtype=np.uint8)
     hud[:] = (18, 18, 18)
     luma_txt = "" if luma is None else " | luma: {:.0f}".format(luma)
     lines = [
-        "Armor Detection | Lock: {} | {} | targets: {}".format(
-            lock.upper(), "undistorted" if calib_on else "raw", count),
+        "Armor Detection | Lock: {} | {} | stab: {} | targets: {}".format(
+            lock.upper(), "undistorted" if calib_on else "raw",
+            "on" if stab_on else "off", count),
         "FPS: {:.1f} | infer: {:.1f} ms | conf: {:.2f} | imgsz: {}{}".format(
             fps, infer_ms, args.conf, args.imgsz, luma_txt),
         "Keys: R=red  B=blue  A/Tab=cycle  S=save  Q=quit",
@@ -223,6 +293,10 @@ def run_camera(model, device, cam_id, maps):
         cam_id, w, h, device, args.lock, bool(maps)))
 
     lock = args.lock
+    stab = None if args.no_stabilize else TemporalStabilizer(
+        window=args.stab_window, min_hits=args.stab_hits,
+        iou_thr=args.stab_iou, hold_ratio=args.hold_ratio,
+        smooth=args.stab_smooth)
     ema_fps = None
     frame_idx = 0
     saved = 0
@@ -246,9 +320,15 @@ def run_camera(model, device, cam_id, maps):
             total_ms += infer_ms
             fps = 1000.0 / max(infer_ms, 1e-3)
             ema_fps = fps if ema_fps is None else 0.8 * ema_fps + 0.2 * fps
-            detections = filter_boxes(results[0], lock)
+            floor = args.conf * args.hold_ratio if stab else None
+            candidates = filter_boxes(results[0], lock, floor)
+            if stab:
+                detections = stab.update(candidates)
+            else:
+                detections = [d for d in candidates if d[1] >= args.conf]
             vis = draw_hud(draw_detections(frame.copy(), detections),
-                           ema_fps, infer_ms, lock, len(detections), bool(maps), luma)
+                           ema_fps, infer_ms, lock, len(detections), bool(maps),
+                           luma, bool(stab))
             if args.save:
                 imwrite_unicode(os.path.join(SAVE_DIR, "armor_cam_{:03d}.jpg".format(frame_idx)), vis)
             if frame_idx % args.print_every == 0:
@@ -256,7 +336,10 @@ def run_camera(model, device, cam_id, maps):
             if not args.no_show:
                 cv2.imshow("Armor Detection", vis)
                 key = cv2.waitKey(1) & 0xFF
+                prev_lock = lock
                 lock, quit_flag = handle_key(key, lock)
+                if lock != prev_lock and stab:
+                    stab.reset()
                 if quit_flag:
                     break
                 if key == ord("s"):
@@ -292,7 +375,7 @@ def run_image(model, device, path, maps):
     print_detections(detections, 0)
     vis = draw_hud(draw_detections(img.copy(), detections),
                    1000.0 / max(infer_ms, 1e-3), infer_ms, args.lock,
-                   len(detections), bool(maps))
+                   len(detections), bool(maps), stab_on=False)
     if args.save:
         out = os.path.join(SAVE_DIR, "armor_image_result.jpg")
         imwrite_unicode(out, vis)
@@ -329,6 +412,13 @@ def main():
     ap.add_argument("--wb-temp", type=float, default=4600.0, help="手动白平衡色温，默认 4600")
     ap.add_argument("--gain", type=float, default=None, help="可选固定增益，不指定则不改动")
     ap.add_argument("--brightness", type=float, default=None, help="可选亮度偏移，不建议用于锁曝光")
+    ap.add_argument("--no-stabilize", action="store_true", help="关闭多帧时序稳定（用于 A/B 对比）")
+    ap.add_argument("--stab-window", type=int, default=6, help="时序稳定窗口帧数，默认 6")
+    ap.add_argument("--stab-hits", type=int, default=2, help="确认输出所需命中帧数，默认 2")
+    ap.add_argument("--stab-iou", type=float, default=0.15, help="轨迹匹配 IoU 阈值，默认 0.15")
+    ap.add_argument("--hold-ratio", type=float, default=0.55,
+                    help="已确认轨迹的低置信度续命比例，默认 0.55（阈值*比例）")
+    ap.add_argument("--stab-smooth", type=float, default=0.45, help="稳定框坐标平滑系数，默认 0.45")
     args = ap.parse_args()
     setup_utf8()
 
