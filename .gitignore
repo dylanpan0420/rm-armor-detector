@@ -16,6 +16,9 @@ weights/yolov8n.pt
 runs/
 *.log
 
+# Ultralytics 自动生成的标签缓存
+datasets/armor/labels/*.cache
+
 # 数据集原始图片（体积大，另行存放或用 Git LFS；标签 .txt 纳入版本管理）
 datasets/armor/raw/*
 !datasets/armor/raw/.gitkeep

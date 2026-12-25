@@ -60,13 +60,13 @@
 <body>
 <div class="wrap">
   <h1>RoboMaster 装甲板识别系统</h1>
-  <p class="sub">项目阶段进度 · 目录 <code>D:\kaohe</code> · 更新于 2026-12-24 22:57</p>
+  <p class="sub">项目阶段进度 · 目录 <code>D:\kaohe</code> · 更新于 2026-12-25 19:32</p>
 
   <div class="stats">
-    <div class="stat"><div class="label">阶段进度</div><div class="value">4 / 8 已完成</div></div>
+    <div class="stat"><div class="label">阶段进度</div><div class="value">6 / 8 已完成</div></div>
     <div class="stat"><div class="label">计算设备</div><div class="value">RTX 5060 Laptop</div></div>
     <div class="stat"><div class="label">PyTorch</div><div class="value">2.11.0+cu128</div></div>
-    <div class="stat"><div class="label">官方权重</div><div class="value">yolov8n.pt 就绪</div></div>
+    <div class="stat"><div class="label">自训模型 test mAP50</div><div class="value">0.9707</div></div>
   </div>
 
   <h2 class="section-title">阶段流程（点击展开详情）</h2>
@@ -127,33 +127,39 @@
     </div>
   </details>
 
+  <details class="stage done" open>
+    <summary class="stage-head"><span class="num">4</span><span class="title">迁移学习微调（训练自己的权重）</span><span class="tag">已完成</span><span class="arrow">&#9654;</span></summary>
+    <div class="body">
+      <p>基于官方 COCO 权重 <code>yolov8n.pt</code> 微调，不使用他人装甲板权重；产出 <code>src\train.py</code> 与 <code>docs\training_log.md</code>。</p>
+      <ul>
+        <li>配置：epochs=100、patience=20、imgsz=640、batch=16、lr0=0.01、cos_lr、<code>hsv_h=0.005</code>（保护红蓝色相不被增强翻转）</li>
+        <li>实际训练 91 轮触发早停，耗时 662.2 秒（11.0 分钟）；最优权重复制到 <code>weights\best.pt</code>（6.3 MB）</li>
+        <li>val 集指标：P=0.9610 / R=0.9214 / mAP50=0.9719 / mAP50-95=0.6982；分项 <code>red_armor</code> mAP50=0.968、<code>blue_armor</code> mAP50=0.976</li>
+        <li>曲线、混淆矩阵、PR 曲线与逐轮 CSV 留存于 <code>runs\detect\armor_v8n</code>（<code>results.svg</code> / <code>confusion_matrix.svg</code> / <code>BoxPR_curve.svg</code> / <code>results.csv</code>）</li>
+      </ul>
+      <p class="meta">验收通过：自训权重 mAP50 达标，训练曲线与混淆矩阵已留存。</p>
+    </div>
+  </details>
+
+  <details class="stage done" open>
+    <summary class="stage-head"><span class="num">5</span><span class="title">微调前后效果对比</span><span class="tag">已完成</span><span class="arrow">&#9654;</span></summary>
+    <div class="body">
+      <p><code>src\eval_compare.py</code> 在同一 test 集（139 图 / 211 框）上分别评估微调前 <code>yolov8n.pt</code> 与微调后 <code>best.pt</code>。</p>
+      <table style="border-collapse:collapse;margin:8px 0;font-size:13px">
+        <tr><th style="border:1px solid var(--border);padding:5px 10px;text-align:left">模型</th><th style="border:1px solid var(--border);padding:5px 10px">Precision</th><th style="border:1px solid var(--border);padding:5px 10px">Recall</th><th style="border:1px solid var(--border);padding:5px 10px">mAP50</th><th style="border:1px solid var(--border);padding:5px 10px">mAP50-95</th><th style="border:1px solid var(--border);padding:5px 10px">FPS</th></tr>
+        <tr><td style="border:1px solid var(--border);padding:5px 10px">微调前（COCO）</td><td style="border:1px solid var(--border);padding:5px 10px">0.0080</td><td style="border:1px solid var(--border);padding:5px 10px">0.0336</td><td style="border:1px solid var(--border);padding:5px 10px">0.0022</td><td style="border:1px solid var(--border);padding:5px 10px">0.0005</td><td style="border:1px solid var(--border);padding:5px 10px">160.8</td></tr>
+        <tr><td style="border:1px solid var(--border);padding:5px 10px">微调后（自训）</td><td style="border:1px solid var(--border);padding:5px 10px">0.9343</td><td style="border:1px solid var(--border);padding:5px 10px">0.9413</td><td style="border:1px solid var(--border);padding:5px 10px">0.9707</td><td style="border:1px solid var(--border);padding:5px 10px">0.7159</td><td style="border:1px solid var(--border);padding:5px 10px">274.9</td></tr>
+      </table>
+      <ul>
+        <li>典型样本（<code>0950 / 1132 / 1176 / 1464.jpg</code>）并排检测图：<code>results\compare\before_after.jpg</code>；定量指标：<code>results\compare\metrics_compare.csv</code></li>
+        <li>微调前几乎只输出 COCO 类别误检（<code>person</code> 等），微调后稳定检出红/蓝装甲板且后处理更快</li>
+      </ul>
+      <p class="meta">验收通过：定量指标与并排可视化对比均已完成。</p>
+    </div>
+  </details>
+
   <details class="stage active" open>
-    <summary class="stage-head"><span class="num">4</span><span class="title">迁移学习微调（训练自己的权重）</span><span class="tag">下一步</span><span class="arrow">&#9654;</span></summary>
-    <div class="body">
-      <p>基于官方 COCO 权重 <code>yolov8n.pt</code> 微调，不使用他人装甲板权重。</p>
-      <ul>
-        <li><code>YOLO('weights/yolov8n.pt').train(data='configs/data.yaml', epochs=100, imgsz=640, batch=16)</code></li>
-        <li>观察 loss、mAP50、PR 曲线，按需调参（小目标可试 imgsz=960）</li>
-        <li>训练产物 <code>best.pt</code> 复制到 <code>weights\best.pt</code></li>
-      </ul>
-      <p class="meta">验收：自训权重 mAP50 达标，训练曲线与混淆矩阵留存。</p>
-    </div>
-  </details>
-
-  <details class="stage todo">
-    <summary class="stage-head"><span class="num">5</span><span class="title">微调前后效果对比</span><span class="tag">待开始</span><span class="arrow">&#9654;</span></summary>
-    <div class="body">
-      <p>同一测试集上分别评估微调前 <code>yolov8n.pt</code> 与微调后 <code>best.pt</code>。</p>
-      <ul>
-        <li>指标对比：mAP50、mAP50-95、Precision、Recall、FPS</li>
-        <li>典型图片并排检测效果对比图（存 <code>results\compare</code>）</li>
-      </ul>
-      <p class="meta">产出：<code>src\eval_compare.py</code>、对比表与对比图。</p>
-    </div>
-  </details>
-
-  <details class="stage todo">
-    <summary class="stage-head"><span class="num">6</span><span class="title">USB 摄像头实时识别系统</span><span class="tag">待开始</span><span class="arrow">&#9654;</span></summary>
+    <summary class="stage-head"><span class="num">6</span><span class="title">USB 摄像头实时识别系统</span><span class="tag">下一步</span><span class="arrow">&#9654;</span></summary>
     <div class="body">
       <p>调用摄像头逐帧检测，支持现场切换识别红/蓝目标并解析中心坐标。</p>
       <ul>

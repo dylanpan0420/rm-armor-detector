@@ -172,3 +172,43 @@ git push origin develop
 2. **阶段 5**：在同一 `test` 集上用 `yolov8n.pt` 与 `best.pt` 做定量（mAP50/Precision/Recall/FPS）与定性（并排检测图）对比。
 3. **阶段 6~7**：USB 摄像头（`index=1`）实时检测、现场切换红/蓝目标、显示中心坐标，完成多场景测试报告与 README。
 4. **验收前**：由 `develop` 合并生成 `main` 分支并设置保护规则，提交仓库链接 <https://github.com/dylanpan0420/rm-armor-detector>。
+
+---
+
+## 2026-12-25（第 3 天）
+
+- **当日进度**：阶段 4「迁移学习微调」与阶段 5「微调前后效果对比」完成，累计 6 / 8 阶段；下一步为阶段 6「USB 摄像头实时识别系统」。
+- **代码仓库**：<https://github.com/dylanpan0420/rm-armor-detector>（开发分支 `develop`）
+
+### 阶段 4：迁移学习微调
+
+1. 编写 `src/train.py`：仅从官方 COCO 权重 `weights/yolov8n.pt` 起步（不使用任何他人装甲板权重），参数 `epochs=100 / patience=20 / imgsz=640 / batch=16 / lr0=0.01 / cos_lr / mosaic=0.5 / hsv_h=0.005`；其中 `hsv_h=0.005` 用于几乎不扰动色相，防止颜色增强把红/蓝装甲板标签互相翻转。训练输出强制落在 `D:\kaohe\runs\detect\armor_v8n`，结束后显式在 val 集评估并把最优权重复制到 `weights\best.pt`，同时自动写出 `docs/training_log.md`。
+2. 后台训练历时 662.2 秒（11.0 分钟），实际跑 91 轮触发早停（patience=20）。val 集最优指标：Precision=0.9610、Recall=0.9214、mAP50=0.9719、mAP50-95=0.6982；分类别 `red_armor` P=0.951/R=0.909/mAP50=0.968，`blue_armor` P=0.972/R=0.934/mAP50=0.976。
+3. 产物：`weights/best.pt`（6.3 MB）、`runs/detect/armor_v8n/results.svg`、`confusion_matrix.svg`、`BoxPR_curve.svg`、`results.csv`、`args.yaml` 与各批次预测图。修正 `src/train.py` 中 `model.val()` 未指定 `project` 导致验证结果落到工作区的问题，并修正训练记录中的图表扩展名（本机 Ultralytics 8.4.253 输出 `.svg`）。
+
+### 阶段 5：微调前后效果对比
+
+编写 `src/eval_compare.py`，在同一 test 集（139 图 / 211 框）评估微调前 `yolov8n.pt` 与微调后 `best.pt`，并挑选同时含红/蓝两类的 4 张图生成并排检测效果对比图。
+
+| 模型 | Precision | Recall | mAP50 | mAP50-95 | FPS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 微调前（COCO `yolov8n.pt`） | 0.0080 | 0.0336 | 0.0022 | 0.0005 | 160.8 |
+| 微调后（自训 `best.pt`） | 0.9343 | 0.9413 | 0.9707 | 0.7159 | 274.9 |
+
+定性结果：`before_after.jpg` 中微调前模型仅输出 `person` / `truck` 等 COCO 误检，微调后能稳定框出红/蓝装甲板并给出类别与置信度；自训模型后处理更快，整体 FPS 反而更高。定量表存 `results/compare/metrics_compare.csv`，对比图存 `results/compare/before_after.jpg`。同样把 `eval_compare.py` 的 `model.val()` 输出固定到 `D:\kaohe\runs\detect`。
+
+### 常用命令
+
+```powershell
+# 微调（复现当前最优权重）
+& "D:\kaohe\.venv\Scripts\python.exe" -X utf8 "D:\kaohe\src\train.py" --epochs 100 --imgsz 640 --batch 16 --patience 20 --name armor_v8n
+
+# 微调前后对比
+& "D:\kaohe\.venv\Scripts\python.exe" -X utf8 "D:\kaohe\src\eval_compare.py"
+```
+
+### 下一步计划
+
+1. **阶段 6**：编写 `src\detect_realtime.py`，加载 `weights\best.pt` 调用 USB 摄像头（`index=1`）实时检测，显示框、类别、置信度、中心坐标与 FPS，支持按键切换锁定红/蓝目标。
+2. **阶段 7**：多场景测试（近/远、强光/暗光、复杂背景、颜色混排、运动模糊）并撰写 `docs\test_report.md`。
+3. **验收前**：完善 `README.md`，由 `develop` 合并生成 `main` 分支并设置保护规则。
