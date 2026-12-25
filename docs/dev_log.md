@@ -279,3 +279,23 @@ git push origin develop
 3. `demo\index.html` 纯黑全屏自动轮播（6 秒/张），默认隐藏 HUD 避免文字干扰相机画面；`Space` 暂停、`←/→` 切图、`-/=`/滚轮缩放（100%/75%/55%/40%/28%）模拟由近及远、`1~9,0` 直跳、`H` 显隐提示、`F` 全屏、`R` 复位。数据内嵌避免本地 file:// 的 fetch 限制。
 4. 检出稳定性验证（`weights/best.pt`, imgsz=960, conf=0.15）：10 张在 100% 与 55% 档全部检出；28% 档 9/10 检出（最低置信度 0.70~0.86），仅 `blue_01_1369` 漏检后已替换为近远均稳的 `val/0862`（数字 2）。
 5. 同步 `docs\progress.html` 阶段 6 说明；未改动检测权重，未重训。
+
+---
+
+## 2026-12-25 晚间：USB 相机曝光锁定（放远亮度抬升）
+
+用户反馈 USB 相机放远时画面亮度变高。成因是自动曝光（AE）按画面平均亮度调增益：目标变小、取景内容占比变化后 AE 抬升曝光，导致背景与灯条一起发白、对比度下降，远处目标反而更难检出。
+
+用 `scripts/probe_camera_controls.py` 对 `index=0` 在 DSHOW / MSMF 下逐项实测（抓帧对照 `results\scenarios\probe_DSHOW_exp_-4.jpg` / `probe_DSHOW_exp_2.jpg`，本地留存）：
+
+- **DSHOW 下 `CAP_PROP_EXPOSURE` 真实可控**：`-6` 平均亮度 61.2、`-4` 为 118.2、`-2` 为 191.8、`0` 为 193.4、`2` 为 204.1（整屏发白）；`0` 以上 set 被钳制。
+- `CAP_PROP_AUTO_EXPOSURE` 读回恒为 -1（不支持查询），但设 `0.75` 与 `0.25` 时画面亮度确有变化，对应手动/自动模式。
+- `CAP_PROP_BRIGHTNESS` 是软件级线性拉伸（0→mean 29.9，100→94.5），不适合用于锁曝光；`GAIN` 与 AE 联动；MSMF 后端下 `EXPOSURE` 设置不生效，因此采集后端固定为 DSHOW。
+
+`src\detect_realtime.py` 改动：
+
+1. 新增 `--backend`（默认 `dshow`）、`--auto-exposure`（默认关闭=锁手动）、`--exposure`（默认 `-4.0`）、`--auto-wb`（默认关闭）、`--wb-temp`（默认 `4600`）、`--gain` / `--brightness` 可选。
+2. `configure_camera()` 在打开后先设 MJPG/分辨率再锁曝光与白平衡，读取 6 帧等待 ISP 收敛并打印实际读回值。
+3. HUD 第二行新增实时亮度均值 `luma`，现场放远时可直接观察亮度是否仍漂移。
+
+实测 24 帧烟雾测试通过：`backend=dshow | auto_exp=False | exp=-4.0 | auto_wb=False | wb_temp=4600.0`，平均采集 79.8 ms、推理 29.7 ms（33.7 FPS）。未改动检测权重。

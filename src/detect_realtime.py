@@ -6,6 +6,7 @@
     - 显示检测框、类别、置信度、中心十字与 (cx, cy) 坐标、FPS 与推理耗时
     - 现场按键切换锁定目标颜色：R 锁红、B 锁蓝、A/Tab 循环、Q 退出、S 保存当前帧
     - 可选 --calib 加载棋盘标定参数，逐帧去畸变后再检测与输出坐标
+    - 默认锁定手动曝光与白平衡（DSHOW 实测 EXPOSURE 可控），避免目标放远时 AE 抬亮画面
 
 运行示例（VS Code 集成终端 PowerShell）：
     & "D:\\kaohe\\.venv\\Scripts\\python.exe" -X utf8 "D:\\kaohe\\src\\detect_realtime.py"
@@ -30,6 +31,7 @@ NAMES = {0: "red_armor", 1: "blue_armor"}
 # OpenCV 使用 BGR：红色 (0,0,255)，蓝色 (255,0,0)
 COLORS = {0: (0, 0, 255), 1: (255, 0, 0)}
 LOCK_CYCLE = ["all", "red", "blue"]
+BACKENDS = {"dshow": cv2.CAP_DSHOW, "msmf": cv2.CAP_MSMF, "any": cv2.CAP_ANY}
 
 
 def setup_utf8():
@@ -59,6 +61,38 @@ def imwrite_unicode(path, img):
     if ok:
         buf.tofile(path)
     return ok
+
+
+def configure_camera(cap):
+    """锁定成像参数，抑制自动曝光随距离/取景内容变化导致的亮度漂移。
+
+    本机 USB 相机(index=0) DSHOW 实测：AUTO_EXPOSURE=0.75 为手动、0.25 为自动；
+    EXPOSURE 有效范围约 -6~0（-4 为默认正常亮度，-2 以上明显偏亮）。
+    """
+    sets = [(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25 if args.auto_exposure else 0.75)]
+    if not args.auto_exposure:
+        sets.append((cv2.CAP_PROP_EXPOSURE, args.exposure))
+    if not args.auto_wb:
+        sets.append((cv2.CAP_PROP_AUTO_WB, 0.0))
+        sets.append((cv2.CAP_PROP_WB_TEMPERATURE, args.wb_temp))
+    if args.gain is not None:
+        sets.append((cv2.CAP_PROP_GAIN, args.gain))
+    if args.brightness is not None:
+        sets.append((cv2.CAP_PROP_BRIGHTNESS, args.brightness))
+    for prop, val in sets:
+        cap.set(prop, val)
+    # 等待 ISP 曝光/白平衡收敛，再读取实际生效值
+    for _ in range(6):
+        ret, _ = cap.read()
+        if not ret:
+            break
+    print("相机成像参数: backend={} | auto_exp={} | exp={} | auto_wb={} | wb_temp={}".format(
+        args.backend, args.auto_exposure,
+        round(cap.get(cv2.CAP_PROP_EXPOSURE), 2), args.auto_wb, args.wb_temp))
+    if args.gain is not None:
+        print("  gain={:.1f}".format(cap.get(cv2.CAP_PROP_GAIN)))
+    if args.brightness is not None:
+        print("  brightness={:.1f}".format(cap.get(cv2.CAP_PROP_BRIGHTNESS)))
 
 
 def load_undistort_maps(calib_path, width, height):
@@ -129,15 +163,16 @@ def draw_detections(frame, detections):
     return frame
 
 
-def draw_hud(frame, fps, infer_ms, lock, count, calib_on):
+def draw_hud(frame, fps, infer_ms, lock, count, calib_on, luma=None):
     """顶部状态栏。"""
     hud = np.zeros((78, frame.shape[1], 3), dtype=np.uint8)
     hud[:] = (18, 18, 18)
+    luma_txt = "" if luma is None else " | luma: {:.0f}".format(luma)
     lines = [
         "Armor Detection | Lock: {} | {} | targets: {}".format(
             lock.upper(), "undistorted" if calib_on else "raw", count),
-        "FPS: {:.1f} | infer: {:.1f} ms | conf: {:.2f} | imgsz: {}".format(
-            fps, infer_ms, args.conf, args.imgsz),
+        "FPS: {:.1f} | infer: {:.1f} ms | conf: {:.2f} | imgsz: {}{}".format(
+            fps, infer_ms, args.conf, args.imgsz, luma_txt),
         "Keys: R=red  B=blue  A/Tab=cycle  S=save  Q=quit",
     ]
     for i, text in enumerate(lines):
@@ -169,15 +204,17 @@ def handle_key(key, lock):
 
 
 def run_camera(model, device, cam_id, maps):
-    cap = cv2.VideoCapture(cam_id)
+    cap = cv2.VideoCapture(cam_id, BACKENDS[args.backend])
     if not cap.isOpened():
-        raise RuntimeError("无法打开摄像头 index={}，请检查设备占用或索引".format(cam_id))
+        raise RuntimeError("无法打开摄像头 index={} (backend={})，请检查设备占用或索引".format(
+            cam_id, args.backend))
     # 免驱 USB 摄像头在 YUY2 下 720p 带宽吃紧，优先请求 MJPG 以提升采集帧率
     cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
     if args.width > 0:
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
     if args.height > 0:
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
+    configure_camera(cap)
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     if maps is None and args.calib:
@@ -201,6 +238,7 @@ def run_camera(model, device, cam_id, maps):
                 print("读取帧失败，退出")
                 break
             frame = apply_undistort(frame, maps)
+            luma = float(cv2.cvtColor(frame[::4, ::4], cv2.COLOR_BGR2GRAY).mean())
             t0 = time.perf_counter()
             results = model(frame, imgsz=args.imgsz, conf=args.conf,
                             device=device, verbose=False)
@@ -210,7 +248,7 @@ def run_camera(model, device, cam_id, maps):
             ema_fps = fps if ema_fps is None else 0.8 * ema_fps + 0.2 * fps
             detections = filter_boxes(results[0], lock)
             vis = draw_hud(draw_detections(frame.copy(), detections),
-                           ema_fps, infer_ms, lock, len(detections), bool(maps))
+                           ema_fps, infer_ms, lock, len(detections), bool(maps), luma)
             if args.save:
                 imwrite_unicode(os.path.join(SAVE_DIR, "armor_cam_{:03d}.jpg".format(frame_idx)), vis)
             if frame_idx % args.print_every == 0:
@@ -282,6 +320,15 @@ def main():
     ap.add_argument("--max-frames", type=int, default=0, help="最多处理帧数，0 表示不限")
     ap.add_argument("--print-every", type=int, default=10, help="每隔多少帧打印中心坐标")
     ap.add_argument("--cpu", action="store_true", help="强制使用 CPU")
+    ap.add_argument("--backend", choices=list(BACKENDS.keys()), default="dshow",
+                    help="OpenCV 采集后端，默认 dshow（本机实测曝光可控）")
+    ap.add_argument("--auto-exposure", action="store_true", help="开启自动曝光（默认锁定手动曝光）")
+    ap.add_argument("--exposure", type=float, default=-4.0,
+                    help="手动曝光值，DSHOW 有效范围约 -6~0，默认 -4")
+    ap.add_argument("--auto-wb", action="store_true", help="开启自动白平衡（默认锁定手动色温）")
+    ap.add_argument("--wb-temp", type=float, default=4600.0, help="手动白平衡色温，默认 4600")
+    ap.add_argument("--gain", type=float, default=None, help="可选固定增益，不指定则不改动")
+    ap.add_argument("--brightness", type=float, default=None, help="可选亮度偏移，不建议用于锁曝光")
     args = ap.parse_args()
     setup_utf8()
 
