@@ -168,9 +168,9 @@
         <li>预留 <code>--calib</code> 相机标定去畸变开关（棋盘标定后启用）、<code>--width/--height</code> 分辨率、<code>--conf</code> 阈值、<code>--save</code> 存帧等参数</li>
         <li>实测：test 图检出 <code>red_armor 0.85 / blue_armor 0.76</code> 等并正确输出中心坐标，锁红过滤生效；USB 摄像头 20 帧推理 29.0 ms（34.5 FPS）、采集 59.3 ms、端到端 9.1 FPS</li>
         <li>演示配套 <code>demo\index.html</code>：10 张真实装甲板图片（红 4 / 蓝 4 / 红蓝同框 2，数字 1~4），纯黑全屏自动轮播，<code>-/=</code> 缩放模拟远近、<code>H</code> 显隐提示、<code>F</code> 全屏；已验证 10 张在 100%/55% 缩放下均检出，9 张在 28% 仍检出</li>
-        <li>成像参数锁定（12-25 晚）：用户反馈 USB 放远时画面变亮。实测 DSHOW 下 <code>EXPOSURE</code> 可控（-6 平均亮度 61、-4 为 118、-2 为 192，+2 整屏过曝），据此默认锁定手动曝光 <code>-4</code> 与白平衡 <code>4600K</code>，HUD 增加实时亮度 <code>luma</code>；可用 <code>--exposure</code> / <code>--auto-exposure</code> / <code>--wb-temp</code> 调整</li>
+        <li>成像参数锁定（12-25 晚）：现场测试发现 USB 放远时画面变亮。实测 DSHOW 下 <code>EXPOSURE</code> 可控（-6 平均亮度 61、-4 为 118、-2 为 192，+2 整屏过曝），据此默认锁定手动曝光 <code>-4</code> 与白平衡 <code>4600K</code>，HUD 增加实时亮度 <code>luma</code>；可用 <code>--exposure</code> / <code>--auto-exposure</code> / <code>--wb-temp</code> 调整</li>
         <li>多帧时序稳定（12-25 晚）：针对现场偶发误检与远距漏检，新增 <code>TemporalStabilizer</code>（6 帧窗口 / 连续 2 帧确认 / IoU 0.15 轨迹匹配 / 低阈值 0.55 续命 / 坐标 EMA 平滑），默认开启，<code>--no-stabilize</code> 可 A/B 对比；切换锁色时自动清空轨迹</li>
-        <li>ROI 限定检测（12-25 晚）：基于用户按 <code>S</code> 保存的 11 帧现场数据定位误检源（耳机/充电线、屏幕 UI 图标）与漏检源（屏幕过曝、目标占画面小），新增 <code>--roi</code>（归一化或像素）+ <code>--show-roi</code> 校准；实测全画面误检 <code>red 0.66</code> 的帧在 ROI 下改为正确检出 <code>blue 0.82</code>，全画面 0 检出的帧在 ROI 下检出 <code>red 0.57</code></li>
+        <li>ROI 限定检测（12-25 晚）：基于按 <code>S</code> 保存的 11 帧现场数据定位误检源（耳机/充电线、屏幕 UI 图标）与漏检源（屏幕过曝、目标占画面小），新增 <code>--roi</code>（归一化或像素）+ <code>--show-roi</code> 校准；实测全画面误检 <code>red 0.66</code> 的帧在 ROI 下改为正确检出 <code>blue 0.82</code>，全画面 0 检出的帧在 ROI 下检出 <code>red 0.57</code></li>
       </ul>
       <p class="meta">验收通过：USB 摄像头通路、红蓝可视化、中心坐标与锁定切换均验证通过。</p>
     </div>

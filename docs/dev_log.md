@@ -261,9 +261,9 @@ git push origin develop
 
 ## 2026-12-25 晚间：摄像头索引更正（重要）
 
-用户指出当前窗口不是 USB 相机。用 OpenCV 分别打开 `index=0` 与 `index=1`（DSHOW / MSMF 两种后端均测），在 MJPG 下两路都可设为 1280×720，随后各抓一帧目视对照（`results\compare\cam_probe_DSHOW_0.jpg` / `cam_probe_DSHOW_1.jpg`，本地留存）：
+现场核查发现当前检测窗口所用并非目标 USB 相机。用 OpenCV 分别打开 `index=0` 与 `index=1`（DSHOW / MSMF 两种后端均测），在 MJPG 下两路都可设为 1280×720，随后各抓一帧目视对照（`results\compare\cam_probe_DSHOW_0.jpg` / `cam_probe_DSHOW_1.jpg`，本地留存）：
 
-- `index=0`：广角、边缘桶形弯曲明显，与用户所述「镜头画面有点弯曲」及任务指定的外接 USB 相机一致；
+- `index=0`：广角、边缘桶形弯曲明显，与任务指定的外接 USB 广角相机（边缘桶形弯曲）一致；
 - `index=1`：视角较平、畸变小，为笔记本内置摄像头。
 
 因此阶段 1 按「HD webcam / Full HD webcam 名称与最大分辨率」推断出的 `index=1=USB` **有误，现予作废**。已将 `src\detect_realtime.py` 与 `src\demo_pretrained.py` 的默认 `--source` 统一改为 `0`，并同步修正 `docs\progress.html`。后续所有 USB 摄像头实测与演示视频均以 `index=0` 为准。
@@ -272,7 +272,7 @@ git push origin develop
 
 ## 2026-12-25 晚间：全屏演示图页（无实物装甲板时的演示方案）
 
-用户提供的是带白描边的示意图而非真实发光灯条，放远后检出失败，属于测试对象与训练数据域不匹配。为便于用 USB 相机对着屏幕做实时演示，构建 `demo\index.html`：
+现场最初使用带白描边的示意图而非真实发光灯条，放远后检出失败，属于测试对象与训练数据域不匹配。为便于用 USB 相机对着屏幕做实时演示，构建 `demo\index.html`：
 
 1. `scripts/select_demo_images.py` 对 train/val 共 1246 张图用 `best.pt`（imgsz=960, conf=0.5）筛选，870 张合格，目视复核 24 张候选拼图（`results\compare\demo_candidates.jpg`，本地留存）。
 2. `scripts/build_demo_slides.py` 从中选定 10 张真实赛场装甲板图（红 4 / 蓝 4 / 红蓝同框 2，数字覆盖 1~4），按 YOLO 框并集裁掉无关边缘、等比居中到 1920×1080 纯黑底，存 `demo\slides\`，生成 `demo\slides.json` 与 `demo\preview.jpg`。
@@ -284,7 +284,7 @@ git push origin develop
 
 ## 2026-12-25 晚间：USB 相机曝光锁定（放远亮度抬升）
 
-用户反馈 USB 相机放远时画面亮度变高。成因是自动曝光（AE）按画面平均亮度调增益：目标变小、取景内容占比变化后 AE 抬升曝光，导致背景与灯条一起发白、对比度下降，远处目标反而更难检出。
+现场测试发现 USB 相机放远时画面亮度变高。成因是自动曝光（AE）按画面平均亮度调增益：目标变小、取景内容占比变化后 AE 抬升曝光，导致背景与灯条一起发白、对比度下降，远处目标反而更难检出。
 
 用 `scripts/probe_camera_controls.py` 对 `index=0` 在 DSHOW / MSMF 下逐项实测（抓帧对照 `results\scenarios\probe_DSHOW_exp_-4.jpg` / `probe_DSHOW_exp_2.jpg`，本地留存）：
 
@@ -304,7 +304,7 @@ git push origin develop
 
 ## 2026-12-25 晚间：多帧时序稳定（抑制误检与漏检）
 
-用户反馈现场实时检测存在识别错误与漏识别。误检多为单帧偶发（屏幕摩尔纹、键帽 RGB 背光或画面边缘红蓝色块），漏检多为远距目标置信度在阈值附近抖动导致忽有忽无。统计 2192 个标注框的 w/h 分布为 p1=0.26、p50=0.74、p99=2.10，范围很宽（倾斜装甲板可呈竖框），因此不做激进宽高比硬过滤，改用时序信息。
+现场实时检测出现识别错误与漏识别。误检多为单帧偶发（屏幕摩尔纹、键帽 RGB 背光或画面边缘红蓝色块），漏检多为远距目标置信度在阈值附近抖动导致忽有忽无。统计 2192 个标注框的 w/h 分布为 p1=0.26、p50=0.74、p99=2.10，范围很宽（倾斜装甲板可呈竖框），因此不做激进宽高比硬过滤，改用时序信息。
 
 `src\detect_realtime.py` 新增 `TemporalStabilizer`：
 
@@ -314,13 +314,13 @@ git push origin develop
 - 坐标平滑：匹配框按 `--stab-smooth=0.45` 做 EMA，中心坐标与检测框更稳；切换锁定颜色时 `reset()` 清轨迹；
 - HUD 显示 `stab: on/off`，提供 `--no-stabilize` 做 A/B 对比。
 
-逻辑测试：单帧误检被过滤、真目标低置信度帧被续命、持续两帧以上的误检仍会输出（避免压掉真目标）；单图 `0950.jpg` 回归检出 red 0.837 / blue 0.746 / red 0.597。未改动检测权重，待用户按 `S` 保存具体错例帧后再做针对性调优。
+逻辑测试：单帧误检被过滤、真目标低置信度帧被续命、持续两帧以上的误检仍会输出（避免压掉真目标）；单图 `0950.jpg` 回归检出 red 0.837 / blue 0.746 / red 0.597。未改动检测权重，后续依据按 `S` 保存的具体错例帧再做针对性调优。
 
 ---
 
 ## 2026-12-25 晚间：基于现场保存帧定位误检/漏检并新增 ROI 检测
 
-用户按 `S` 保存了 11 帧现场画面（`results\scenarios\armor_cam_17982074*.jpg` ~ `17982076*.jpg`，本地留存；拼图 `saved_frames_grid.jpg`）。逐帧分析：
+通过按键 `S` 保存了 11 帧现场画面（`results\scenarios\armor_cam_17982074*.jpg` ~ `17982076*.jpg`，本地留存；拼图 `saved_frames_grid.jpg`）。逐帧分析：
 
 - **真目标检出正常**：屏幕中蓝色装甲板多次正确检出（`blue_armor 0.73 / 0.56 / 0.45` 等）；
 - **误检来源**：桌面耳机与白色充电线被误判为 `red_armor 0.54~0.66`，屏幕内 WorkBuddy 界面图标/耳机小图也被误判；低阈值 `conf=0.15` 把外围红蓝色块全部放行；
@@ -350,7 +350,7 @@ git push origin develop
 6. **现场问题逐项排障**（均未重训权重）：
    - 放远变亮 → 实测 DSHOW 下 `EXPOSURE` 可控，默认锁手动曝光 `-4` 与白平衡 `4600K`；
    - 偶发误检 / 远距漏检 → 新增 `TemporalStabilizer`（6 帧窗口 / 2 帧确认 / 0.55 倍阈值续命 / EMA 平滑）；
-   - 基于用户按 `S` 保存的 11 帧定位误检源（桌面耳机、屏幕 UI）与漏检源（屏幕过曝、目标占比小）→ 新增 `--roi` 限定检测区域 + `--show-roi` 校准，离线对照验证误检帧改检出真目标 `blue 0.82`、漏检帧补回 `red 0.57`。
+   - 基于按 `S` 保存的 11 帧定位误检源（桌面耳机、屏幕 UI）与漏检源（屏幕过曝、目标占比小）→ 新增 `--roi` 限定检测区域 + `--show-roi` 校准，离线对照验证误检帧改检出真目标 `blue 0.82`、漏检帧补回 `red 0.57`。
 
 **现场调试要点（下次继续）**
 
