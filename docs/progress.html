@@ -60,7 +60,7 @@
 <body>
 <div class="wrap">
   <h1>RoboMaster 装甲板识别系统</h1>
-  <p class="sub">项目阶段进度 · 目录 <code>D:\kaohe</code> · 更新于 2026-12-25 19:32</p>
+  <p class="sub">项目阶段进度 · 目录 <code>D:\kaohe</code> · 更新于 2026-12-25 20:35（含评分补充要求）</p>
 
   <div class="stats">
     <div class="stat"><div class="label">阶段进度</div><div class="value">6 / 8 已完成</div></div>
@@ -182,6 +182,58 @@
       <p class="meta">验收：含数据表、对比截图与结论的完整测试报告。</p>
     </div>
   </details>
+
+  <h2 class="section-title">加分项进度（最高额外 20 分）</h2>
+
+  <details class="stage active" open>
+    <summary class="stage-head"><span class="num">A</span><span class="title">装甲板数字识别（10 分）</span><span class="tag">已核查可行性</span><span class="arrow">&#9654;</span></summary>
+    <div class="body">
+      <p>独立分类模型识别数字 1~5，并与装甲板检测结果整合显示。</p>
+      <ul>
+        <li>可行性核查：现有 1385 图 / 2192 框中，装甲板中央数字多数清晰可读（目视已确认 1/2/3/4，少数模糊或过曝）；<b>无需重新采集或重画检测框</b>，直接按检测框裁剪数字区域即可</li>
+        <li>计划：制作数字分类数据集（1~5 + 拒识/跳过）→ 训练轻量分类模型（如 <code>YOLOv8n-cls</code>）→ 在实时检测中输出 <code>red_armor #3 0.91</code> 并与中心坐标合并显示</li>
+        <li>核查拼图：<code>results\compare\digit_probe.jpg</code>（本地留存）</li>
+      </ul>
+      <p class="meta">验收：测试集数字分类准确率与整合后的实时检测画面。</p>
+    </div>
+  </details>
+
+  <details class="stage todo">
+    <summary class="stage-head"><span class="num">B</span><span class="title">模型优化与复杂场景适应（5 分）</span><span class="tag">待开始</span><span class="arrow">&#9654;</span></summary>
+    <div class="body">
+      <p>针对弱光、遮挡、倾斜做定向数据增强或模型优化，并对比优化前后性能。</p>
+      <ul>
+        <li>基线：<code>weights/best.pt</code>（test mAP50 = 0.9707，mAP50-95 = 0.7159）</li>
+        <li>计划：增强亮度/对比度扰动、随机遮挡、透视与旋转增强，训练 v2 权重，在同一 test 集与复杂场景子集上给出 P/R/mAP50/FPS 对比与实测截图</li>
+      </ul>
+      <p class="meta">产出：优化前后对比表、复杂场景实测结果。</p>
+    </div>
+  </details>
+
+  <details class="stage todo">
+    <summary class="stage-head"><span class="num">C</span><span class="title">模型部署与推理优化（5 分）</span><span class="tag">待开始</span><span class="arrow">&#9654;</span></summary>
+    <div class="body">
+      <p>导出 ONNX 并优化推理速度，对比优化前后的耗时与检测效果。</p>
+      <ul>
+        <li>基线：PyTorch CUDA（test 集纯推理 274.9 FPS、mAP50 0.9707）</li>
+        <li>计划：<code>model.export(format='onnx')</code> → ONNX Runtime（CUDA/CPU）推理 → 可选 INT8 量化 → 统一口径对比 FPS、单帧耗时与 mAP50</li>
+      </ul>
+      <p class="meta">产出：<code>weights/best.onnx</code>、速度/精度对比表与脚本。</p>
+    </div>
+  </details>
+
+  <h2 class="section-title">最终提交材料清单（8 项）</h2>
+  <table style="border-collapse:collapse;width:100%;font-size:13px;margin-bottom:8px">
+    <tr><th style="border:1px solid var(--border);padding:6px 10px;text-align:left">#</th><th style="border:1px solid var(--border);padding:6px 10px;text-align:left">材料</th><th style="border:1px solid var(--border);padding:6px 10px;text-align:left">状态</th></tr>
+    <tr><td style="border:1px solid var(--border);padding:6px 10px">1</td><td style="border:1px solid var(--border);padding:6px 10px">完整项目源代码及 Git 仓库链接</td><td style="border:1px solid var(--border);padding:6px 10px">已有 · <code>develop</code> 分支，验收前合并 <code>main</code></td></tr>
+    <tr><td style="border:1px solid var(--border);padding:6px 10px">2</td><td style="border:1px solid var(--border);padding:6px 10px">自建数据集及标注文件</td><td style="border:1px solid var(--border);padding:6px 10px">标签已入库；原图本地保存（大体积，提交时需打包或附获取说明）</td></tr>
+    <tr><td style="border:1px solid var(--border);padding:6px 10px">3</td><td style="border:1px solid var(--border);padding:6px 10px">训练配置文件及训练记录</td><td style="border:1px solid var(--border);padding:6px 10px">已有 · <code>configs/data.yaml</code>、<code>docs/training_log.md</code></td></tr>
+    <tr><td style="border:1px solid var(--border);padding:6px 10px">4</td><td style="border:1px solid var(--border);padding:6px 10px">微调完成的模型权重</td><td style="border:1px solid var(--border);padding:6px 10px">已有 · <code>weights/best.pt</code></td></tr>
+    <tr><td style="border:1px solid var(--border);padding:6px 10px">5</td><td style="border:1px solid var(--border);padding:6px 10px">项目运行说明及环境配置文件</td><td style="border:1px solid var(--border);padding:6px 10px">部分 · 有 <code>requirements.txt</code>，待补 <code>README.md</code></td></tr>
+    <tr><td style="border:1px solid var(--border);padding:6px 10px">6</td><td style="border:1px solid var(--border);padding:6px 10px">模型测试报告及性能分析</td><td style="border:1px solid var(--border);padding:6px 10px">部分 · 有训练记录与前后对比，待补 <code>docs/test_report.md</code></td></tr>
+    <tr><td style="border:1px solid var(--border);padding:6px 10px">7</td><td style="border:1px solid var(--border);padding:6px 10px">完整运行演示视频</td><td style="border:1px solid var(--border);padding:6px 10px">待录制 · 阶段 6 完成后录制</td></tr>
+    <tr><td style="border:1px solid var(--border);padding:6px 10px">8</td><td style="border:1px solid var(--border);padding:6px 10px">项目开发总结及个人技术答辩</td><td style="border:1px solid var(--border);padding:6px 10px">待撰写 · 验收前整理</td></tr>
+  </table>
 
   <div class="note">
     环境提示：安装依赖统一用阿里云镜像 <code>-i https://mirrors.aliyun.com/pypi/simple</code>；清华镜像具体文件会返回 403。VS Code 解释器请选择 <code>D:\kaohe\.venv\Scripts\python.exe</code>。
